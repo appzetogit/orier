@@ -60,7 +60,8 @@ async function mutuals(me: string, ids: string[]) {
 export async function peopleCards(me: string, ids: string[]) {
   if (!ids.length) return [];
   const [rows, state, mutual] = await Promise.all([
-    C.users.find({ _id: { $in: ids } }, { projection: CARD }).toArray(),
+    // ids can come from the 5-min suggestion cache: someone deleted, banned or suspended since then drops out
+    C.users.find({ _id: { $in: ids }, status: 'active' }, { projection: CARD }).toArray(),
     connectionStates(me, ids),
     mutuals(me, ids),
   ]);

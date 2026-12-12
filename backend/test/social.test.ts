@@ -48,6 +48,15 @@ describe('connections', () => {
     expect(none).toHaveLength(0);
   });
 
+  test('home suggestions drop someone who deleted their account, even from the cached list', async () => {
+    const city = `Town ${Date.now()}`; // own city, so they're first in "near"
+    const [me, gone] = await Promise.all([member(undefined, city), member(undefined, city)]);
+    const people = () => api(me.token, 'GET', '/home').then(r => r.json().people.map((u: { id: string }) => u.id));
+    expect(await people()).toContain(gone.id);
+    expect((await api(gone.token, 'DELETE', '/me')).statusCode).toBe(204);
+    expect(await people()).not.toContain(gone.id);
+  });
+
   test('my connections and blocked lists', async () => {
     const [a, b, c] = await Promise.all([member('Esha Rao'), member('Farhan Ali'), member()]);
     await api(a.token, 'POST', `/users/${b.id}/connect`);
