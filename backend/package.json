@@ -11,7 +11,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "migrate": "node --env-file-if-exists=.env src/db/migrate.ts",
-    "admin:create": "node --env-file-if-exists=.env src/cli/create-admin.ts"
+    "admin:create": "node --env-file-if-exists=.env src/cli/create-admin.ts",
+    "uploads:sync": "sh scripts/sync-uploads.sh"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

@@ -5,7 +5,7 @@ import { mongo } from './lib/db.ts';
 import { redis } from './lib/redis.ts';
 
 const app = await buildApp();
-await app.listen({ port: config.PORT, host: '0.0.0.0' });
+await app.listen({ port: config.PORT, host: config.HOST });
 const jobs = startJobs();
 
 for (const sig of ['SIGINT', 'SIGTERM'])
