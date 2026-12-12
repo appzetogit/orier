@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDebounced } from '@hooks/useDebounced';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
@@ -48,6 +48,8 @@ export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
   useRefreshOnFocus(list.refetch);
   const pull = usePullToRefresh(list.refetch);
   const data = list.data?.pages.flatMap(p => p.items) ?? [];
+  // Same query as the tab badge, so a request doesn't leave the badge unexplained
+  const requests = useQuery({ queryKey: ['unreadChats'], queryFn: api.unreadChats, staleTime: 60_000 }).data?.requests ?? 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -84,7 +86,7 @@ export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityState={{ selected: box === b }}
           >
             <Text style={[styles.tabText, box === b && styles.tabTextOn]}>
-              {b === 'inbox' ? 'Chats' : 'Requests'}
+              {b === 'inbox' ? 'Chats' : `Requests${requests ? ` (${requests})` : ''}`}
             </Text>
           </Pressable>
         ))}

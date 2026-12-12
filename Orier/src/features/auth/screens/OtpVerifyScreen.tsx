@@ -16,7 +16,8 @@ import {
 } from '../components/AuthScreen';
 
 const OTP_LENGTH = 6;
-const RESEND_SECONDS = 59;
+// Matches the server's 1-per-60s limit, counted from the server's side, so a resend at 0 never hits "wait a minute"
+const RESEND_SECONDS = 60;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'OtpVerify'>;
 
@@ -108,6 +109,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
           textContentType="oneTimeCode"
           autoComplete="sms-otp"
           maxLength={OTP_LENGTH}
+          autoFocus
           caretHidden
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -118,7 +120,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
         <Text style={styles.resend}>
           Resend code in{' '}
           <Text style={styles.timer}>
-            00:{String(seconds).padStart(2, '0')}
+            0{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
           </Text>
         </Text>
       ) : (

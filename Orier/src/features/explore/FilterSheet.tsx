@@ -170,15 +170,11 @@ export const FilterSheet: React.FC<Props> = ({
             )}
 
             <Text style={styles.label}>Experience level</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.hRow}
-            >
+            <View style={styles.wrap}>
               {chips(Object.keys(EXPERIENCE), draft.experience, experience =>
                 set({ experience }),
               )}
-            </ScrollView>
+            </View>
 
             <Text style={styles.label}>Gender</Text>
             <View style={styles.wrap}>
@@ -230,7 +226,6 @@ const getStyles = (colors: typeof lightColors) =>
       marginBottom: 12,
     },
     wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    hRow: { gap: 8 },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',

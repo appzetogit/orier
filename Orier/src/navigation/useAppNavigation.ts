@@ -34,7 +34,7 @@ export const useAppNavigation = () => {
     openNotifications: () =>
       navigation.navigate('MainTabs', {
         screen: 'Home',
-        params: { screen: 'Notifications' },
+        params: { screen: 'Notifications', initial: false },
       }),
   };
 };

@@ -14,6 +14,7 @@ import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
+import { useNavigation } from '@react-navigation/native';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { api, type AppNotification, type Page } from '@services/api';
 import { timeAgo } from '@utils/format';
@@ -48,6 +49,7 @@ export const NotificationsScreen: React.FC = () => {
   const colors = useThemeColors();
   const qc = useQueryClient();
   const { openProfile, openChat, openRoom } = useAppNavigation();
+  const navigation = useNavigation();
   const unread = useUnreadNotifications(); // also refetches the list when one arrives
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -133,7 +135,18 @@ export const NotificationsScreen: React.FC = () => {
           ListHeaderComponent={
             <>
               <View style={styles.titleRow}>
-                <Text style={styles.title}>Notification</Text>
+                <View style={styles.titleLeft}>
+                  <Pressable
+                    onPress={navigation.goBack}
+                    style={styles.more}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back"
+                  >
+                    <Icon name="arrow-back" size={22} color={colors.text} />
+                  </Pressable>
+                  <Text style={styles.title}>Notification</Text>
+                </View>
                 <Pressable
                   onPress={() => setMenuOpen(o => !o)}
                   style={[styles.more, menuOpen && styles.moreOpen]}
@@ -327,6 +340,7 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'space-between',
       marginTop: 16,
     },
+    titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: -8 },
     title: {
       fontSize: 24,
       fontWeight: '800',

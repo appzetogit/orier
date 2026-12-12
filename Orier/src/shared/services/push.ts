@@ -23,7 +23,7 @@ const open = (msg: { data?: Record<string, unknown> } | null) => {
   const nav = navigationRef as any;
   if ((kind === 'dm' || kind === 'dm_request') && typeof entityId === 'string')
     nav.navigate('MainTabs', { screen: 'Chat', params: { screen: 'ChatDetail', params: { id: entityId }, initial: false } });
-  else nav.navigate('MainTabs', { screen: 'Home', params: { screen: 'Notifications' } });
+  else nav.navigate('MainTabs', { screen: 'Home', params: { screen: 'Notifications', initial: false } });
 };
 
 /** After sign-in / session restore: ask permission once, send this phone's FCM token to the server. */

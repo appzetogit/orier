@@ -117,7 +117,8 @@ export const RoomDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             />
             <Stat
               icon="headphones"
-              value={formatCount(r.listeners)}
+              // `listeners` is everyone in the room, speakers included
+              value={formatCount(Math.max(0, r.listeners - r.stage.length))}
               label="Listeners"
             />
             <Stat

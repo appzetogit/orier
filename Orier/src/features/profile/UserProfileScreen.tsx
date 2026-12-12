@@ -45,7 +45,7 @@ export const UserProfileScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <OrierHeader />
+      <OrierHeader back />
       {query.data ? (
         <Loaded profile={query.data} onBlocked={navigation.goBack} />
       ) : (

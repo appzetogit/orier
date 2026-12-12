@@ -2,6 +2,7 @@
  * @format
  */
 
+import './src/releaseConsole';
 import 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { AppRegistry } from 'react-native';

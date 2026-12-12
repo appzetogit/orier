@@ -1,6 +1,9 @@
 package com.clubhouse
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -32,6 +35,11 @@ class MainApplication : Application(), ReactApplication {
     super.onCreate()
     // Room audio (LiveKit); must run before React Native starts
     LiveKitReactNative.setup(this, AudioType.CommunicationAudioType())
+    // Pushes post here (firebase.json); without it FCM uses a silent "Miscellaneous" fallback channel
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+      getSystemService(NotificationManager::class.java).createNotificationChannel(
+        NotificationChannel("orier", "Messages & activity", NotificationManager.IMPORTANCE_HIGH),
+      )
     loadReactNative(this)
   }
 }

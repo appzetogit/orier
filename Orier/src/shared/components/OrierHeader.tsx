@@ -18,6 +18,8 @@ const LOGO = require('../../assets/reactanglelogo.png');
 
 interface OrierHeaderProps {
   onNotificationsPress?: () => void;
+  /** Pushed screens (someone's profile) get a back arrow; tab roots don't. */
+  back?: boolean;
 }
 
 const UserAvatar: React.FC<{ size: number }> = ({ size }) => {
@@ -38,9 +40,11 @@ const UserAvatar: React.FC<{ size: number }> = ({ size }) => {
 
 export const OrierHeader: React.FC<OrierHeaderProps> = ({
   onNotificationsPress,
+  back,
 }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
+  const navigation = useNavigation();
   const { openNotifications } = useAppNavigation();
   const [menuOpen, setMenuOpen] = useState(false);
   const unread = useUnreadNotifications();
@@ -58,6 +62,17 @@ export const OrierHeader: React.FC<OrierHeaderProps> = ({
         />
       </View>
 
+      {back && (
+        <Pressable
+          onPress={navigation.goBack}
+          style={styles.back}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Icon name="arrow-back" size={24} color={colors.text} />
+        </Pressable>
+      )}
       <View style={styles.right}>
         <Pressable
           onPress={onNotificationsPress ?? openNotifications}
@@ -272,6 +287,7 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'center',
     },
     logo: { width: 84, height: 36 },
+    back: { marginRight: 'auto' },
     right: { flexDirection: 'row', alignItems: 'center', gap: 16 },
     badge: {
       position: 'absolute',

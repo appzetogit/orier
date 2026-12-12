@@ -91,13 +91,16 @@ export default async function chat(fastify: FastifyInstance) {
 
   app.get('/conversations/unread-count', async req => {
     const me = req.user.id;
-    const count = await C.conversations.countDocuments({
+    const unread = {
       ...mine(me),
       lastSenderId: { $nin: [me, null] },
-      status: { $ne: 'declined' },
       $expr: { $lt: [{ $cond: [{ $eq: ['$userLow', me] }, '$lowReadAt', '$highReadAt'] }, '$lastMessageAt'] },
-    });
-    return { count };
+    };
+    const [count, requests] = await Promise.all([
+      C.conversations.countDocuments({ ...unread, status: { $ne: 'declined' } }),
+      C.conversations.countDocuments({ ...unread, status: 'request' }), // so the Requests chip can show why the tab has a badge
+    ]);
+    return { count, requests };
   });
 
   // Open (or create) the chat with someone

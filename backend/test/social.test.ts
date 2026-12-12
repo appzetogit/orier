@@ -86,7 +86,7 @@ describe('direct messages', () => {
     expect(reqs).toHaveLength(1);
     expect(reqs[0]).toMatchObject({ id: c.id, unread: true, other: { id: a.id } });
     expect((await api(b.token, 'GET', '/notifications')).json().items[0].kind).toBe('dm_request');
-    expect((await api(b.token, 'GET', '/conversations/unread-count')).json().count).toBe(1);
+    expect((await api(b.token, 'GET', '/conversations/unread-count')).json()).toEqual({ count: 1, requests: 1 });
 
     // reply = accept
     await api(b.token, 'POST', `/conversations/${c.id}/messages`, { text: 'Thanks!' });

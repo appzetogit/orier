@@ -314,7 +314,7 @@ export const api = {
   // direct messages
   conversations: (box: 'inbox' | 'requests', cursor?: string, q?: string) =>
     get<Page<Conversation>>('/conversations', { box, cursor, q }),
-  unreadChats: () => get<{ count: number }>('/conversations/unread-count'),
+  unreadChats: () => get<{ count: number; requests: number }>('/conversations/unread-count'),
   openConversation: (userId: string) => post<Conversation>('/conversations', { userId }),
   conversation: (id: string) => get<Conversation>(`/conversations/${id}`),
   messages: (id: string, cursor?: string) => get<Page<Message>>(`/conversations/${id}/messages`, cursor ? { cursor } : undefined),

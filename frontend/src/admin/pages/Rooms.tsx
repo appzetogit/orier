@@ -13,7 +13,7 @@ import { confirmAction, displayName, dur, Empty, Loading, ms, PageHeader, stamp,
 export function endRoomDialog(room: { id: string; title: string; listeners: number }, reason = 'Ended by moderator', then?: () => void) {
   confirmAction({
     title: 'End this room for everyone?',
-    body: `“${room.title}” will close immediately and all ${room.listeners} listeners will be disconnected. The host is notified.`,
+    body: `“${room.title}” will close immediately and all ${room.listeners} people in it will be disconnected. The host is notified.`,
     label: 'End room',
     danger: true,
     onConfirm: () => act(api(`/admin/rooms/${room.id}/end`, { body: { reason } }), 'Room ended').then(ok => ok && then?.()),
