@@ -18,6 +18,8 @@ module.exports = {
         },
       },
     ],
+    // .env → import { LOCAL_API_URL } from '@env'; a missing key fails the build
+    ['module:react-native-dotenv', { allowUndefined: false }],
     'react-native-worklets/plugin',
   ],
 };

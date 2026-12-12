@@ -1,8 +1,9 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import * as Keychain from 'react-native-keychain';
+import { LIVE_API_URL, LOCAL_API_URL } from '@env';
 
-// Dev: localhost works on the iOS sim, and on Android (emulator or USB phone) via `adb reverse tcp:4000 tcp:4000` (done by `npm run android`)
-export const API_URL = __DEV__ ? 'http://localhost:4000' : 'https://api.orier.app';
+// Both URLs live in .env: dev builds use LOCAL_API_URL, the release APK uses LIVE_API_URL
+export const API_URL = __DEV__ ? LOCAL_API_URL : LIVE_API_URL;
 /** Sent on every request; the server answers 426 below the admin's "minimum app version". Keep in step with versionName. */
 export const APP_VERSION = '1.0.0';
 
