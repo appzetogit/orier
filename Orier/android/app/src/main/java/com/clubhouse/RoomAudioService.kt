@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -81,6 +82,17 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
         } catch (e: Exception) {
             Log.w("RoomAudioModule", "Couldn't start room audio service", e)
         }
+    }
+
+    /**
+     * Android 12+ drops call mode about 6 s after an app sets it if no voice is playing or recording yet (a quiet room).
+     * The phone then records in normal mode, where its echo canceller doesn't work, and others hear themselves back.
+     * Called when audio actually starts (mic on, someone's voice arrives), so it sticks.
+     */
+    @ReactMethod
+    fun callMode() {
+        val audio = reactContext.getSystemService(AudioManager::class.java) ?: return
+        if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
     }
 
     @ReactMethod

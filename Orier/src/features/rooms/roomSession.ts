@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react';
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { AudioSession } from '@livekit/react-native';
-import { ConnectionState, Room, RoomEvent } from 'livekit-client';
+import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import { create } from 'zustand';
 import type { JoinedRoom } from '@services/api';
 import { confirmDialog, permissionDialog } from '@components/DialogHost';
@@ -11,7 +11,14 @@ export type MicState = 'speaking' | 'on' | 'off';
 // One live room at a time. Audio outlives the room screen, so minimizing keeps you in the room.
 // Created on first use: index.js registers the WebRTC globals after all imports have run.
 let room: Room | null = null;
-const audio = () => (room ??= new Room());
+const audio = () => {
+  if (!room) {
+    room = new Room();
+    // Someone's voice starts playing: put back the call mode Android may have dropped while the room was quiet
+    room.on(RoomEvent.TrackSubscribed, t => t.kind === Track.Kind.Audio && RoomAudio?.callMode());
+  }
+  return room;
+};
 let connectedTo: string | null = null;
 
 /** Room you're in (null = none); `open` = the room screen is showing. */
@@ -22,7 +29,7 @@ export const useActiveRoom = create<{ id: string | null; title: string; open: bo
 }));
 
 // Android foreground service (RoomAudioService.kt): audio and mic keep going with the app in the background
-const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => void } | undefined =
+const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => void; callMode: () => void } | undefined =
   NativeModules.RoomAudio;
 
 export async function enterRoom({ room, token, livekitUrl }: JoinedRoom) {
@@ -96,6 +103,7 @@ export async function setMic(on: boolean) {
       return permissionDialog('Microphone permission needed', 'Allow microphone access to speak in rooms.', r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN);
     // Re-declare the service as using the mic, or Android silences it in the background
     RoomAudio?.start(useActiveRoom.getState().title, true);
+    RoomAudio?.callMode(); // echo cancelling needs it, see RoomAudio.callMode
   }
   await audio().localParticipant.setMicrophoneEnabled(on);
 }

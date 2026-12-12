@@ -232,16 +232,25 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
   const confirmExit = () => {
     const ending = confirm === 'end';
     setConfirm(null);
-    exitRoom();
-    // The screen closes now and Home refetches before the server has ended it: refresh again once it has
     const refresh = () =>
       ['home', 'rooms'].forEach(k => qc.invalidateQueries({ queryKey: [k] }));
-    if (ending) run(api.endRoom(id).finally(refresh), 'Couldn’t end the room');
-    else
+    // End first, then drop the audio: leaving the audio makes LiveKit report us gone, and if that reaches the
+    // server first we're no longer the host and the room can't be ended
+    if (ending)
+      run(
+        api.endRoom(id).finally(() => {
+          exitRoom();
+          refresh();
+        }),
+        'Couldn’t end the room',
+      );
+    else {
+      exitRoom();
       api
         .leaveRoom(id)
         .catch(() => {})
         .finally(refresh);
+    }
   };
 
   const openPersonMenu = (p: Participant) => {
