@@ -6,8 +6,19 @@ export PATH=/opt/node24/bin:$PATH HOME=/srv/orier
 as() { runuser -u orier -- "$@"; }
 cd /srv/orier/app
 
-# Re-run from the freshly pulled copy: sh keeps reading the old file otherwise
-[ -z "$ORIER_PULLED" ] && { as git pull -q --ff-only; ORIER_PULLED=1 exec sh "$0"; }
+# Refuse code with the fingerprints of the npm "init" malware force-pushed here on 2026-12-12 (same list as the
+# ~/.git-guard hook on the dev PC): payload files, npm/gradle hooks that run them, code hidden after long whitespace,
+# obfuscated loaders, the campaign's C2 address. Bracketed letters keep this file from matching itself.
+# Runs in this already-deployed copy, before the pulled one (which could have had the check removed) takes over.
+guard() {
+  bad=$( (as git grep -IlE 'no[d]e +(init|service)|[[:space:]]{150,}[^[:space:]]|zEV[i]nZFDjZJZxIv|9[5]\.135\.181\.84|_0[x][0-9a-f]{4,}|glob[a]l\[.(r|m).\] *=' origin/main -- . ':!*.min.js' ':!*package-lock.json'
+          as git ls-tree -r --name-only origin/main | grep -E '(^|/)(init|config\.bat)$|android/service$') || true)
+  [ -z "$bad" ] || { echo "DEPLOY REFUSED: origin/main looks infected:"; echo "$bad"; exit 1; }
+}
+
+# Re-run from the freshly pulled copy: sh keeps reading the old file otherwise.
+# --ff-only also refuses a force-pushed (rewritten) main.
+[ -z "$ORIER_PULLED" ] && { as git fetch -q origin; guard; as git merge -q --ff-only origin/main; ORIER_PULLED=1 exec sh "$0"; }
 
 cd backend
 as npm ci --omit=dev --no-audit --no-fund --loglevel=error
