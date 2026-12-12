@@ -119,6 +119,12 @@ export default async function me(fastify: FastifyInstance) {
     },
   );
 
+  // Settings → push off: this phone stops getting pushes, other signed-in phones keep theirs
+  app.delete('/me/push-token', async (req, reply) => {
+    await C.sessions.updateOne({ _id: req.sessionId }, { $set: { pushToken: null } });
+    return reply.code(204).send();
+  });
+
   app.delete('/me', async (req, reply) => {
     await deleteAccount(req.user.id);
     return reply.code(204).send();

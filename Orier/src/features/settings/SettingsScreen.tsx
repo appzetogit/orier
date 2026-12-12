@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, Pressable, ScrollView, Switch, StyleSheet, Linking } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, Pressable, ScrollView, Switch, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -8,6 +8,10 @@ import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useThemeStore } from '@theme/themeStore';
 import { ScreenHeader } from '@components/ScreenHeader';
+import { confirmDialog, showError } from '@components/DialogHost';
+import { api } from '../../shared/services/api';
+import { pushOn, setPushOn } from '../../shared/services/push';
+import { signOut as endSession } from '../auth/session';
 
 type Row = { icon: string; label: string; onPress?: () => void; toggle?: { value: boolean; set: (v: boolean) => void } };
 
@@ -17,6 +21,34 @@ export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const theme = useThemeStore(s => s.theme);
   const setTheme = useThemeStore(s => s.setTheme);
+  const [push, setPush] = useState(pushOn);
+
+  const togglePush = async (on: boolean) => {
+    setPush(on);
+    try {
+      await setPushOn(on);
+    } catch (e) {
+      setPush(!on);
+      showError(e, 'Couldn’t change push notifications');
+    }
+  };
+
+  const deleteAccount = async () => {
+    const ok = await confirmDialog({
+      icon: 'account-remove-outline',
+      title: 'Delete your account?',
+      message: 'Your profile, photos, connections and notifications are erased right away. This can’t be undone.',
+      confirmLabel: 'Delete account',
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteAccount();
+      await endSession({ callServer: false });
+    } catch (e) {
+      showError(e, 'Couldn’t delete your account');
+    }
+  };
 
   const groups: { title: string; rows: Row[] }[] = [
     {
@@ -31,8 +63,7 @@ export const SettingsScreen: React.FC = () => {
     },
     {
       title: 'Notifications',
-      // Push on/off lives in the phone's settings, where Android/iOS keep it
-      rows: [{ icon: 'bell-ring-outline', label: 'Push notifications', onPress: () => Linking.openSettings() }],
+      rows: [{ icon: 'bell-ring-outline', label: 'Push notifications', toggle: { value: push, set: togglePush } }],
     },
     {
       title: 'Privacy',
@@ -40,11 +71,7 @@ export const SettingsScreen: React.FC = () => {
     },
     {
       title: 'Support',
-      rows: [
-        { icon: 'help-circle-outline', label: 'Help center', onPress: () => navigation.navigate('HelpCenter') },
-        { icon: 'file-document-outline', label: 'Terms & Conditions', onPress: () => navigation.navigate('Legal', { tab: 'terms' }) },
-        { icon: 'shield-account-outline', label: 'Privacy Policy', onPress: () => navigation.navigate('Legal', { tab: 'privacy' }) },
-      ],
+      rows: [{ icon: 'help-circle-outline', label: 'Help center', onPress: () => navigation.navigate('HelpCenter') }],
     },
   ];
 
@@ -81,6 +108,15 @@ export const SettingsScreen: React.FC = () => {
             </View>
           </View>
         ))}
+
+        <Pressable
+          onPress={deleteAccount}
+          style={({ pressed }) => [styles.card, styles.row, styles.danger, pressed && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <MCIcon name="account-remove-outline" size={20} color={colors.error} />
+          <Text style={[styles.label, { color: colors.error }]}>Delete account</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -110,5 +146,6 @@ const getStyles = (colors: typeof lightColors) =>
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52 },
     divider: { borderTopWidth: 1, borderTopColor: colors.divider },
     pressed: { backgroundColor: colors.chipBg },
+    danger: { marginTop: 24 },
     label: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.text },
   });

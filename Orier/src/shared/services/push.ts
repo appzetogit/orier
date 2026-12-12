@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import {
   getInitialNotification,
   getMessaging,
@@ -7,13 +7,23 @@ import {
   onTokenRefresh,
 } from '@react-native-firebase/messaging';
 import { api } from './api';
+import { appStorage } from './storage';
 import { navigationRef } from '../../navigation/navigationRef';
 
 // ponytail: Android only until GoogleService-Info.plist is added (iOS is unlinked in react-native.config.js)
 const enabled = Platform.OS === 'android';
 let stop: (() => void) | undefined;
 
-const save = (token: string) => api.setPushToken(token, 'android').catch(() => {});
+// Per phone, kept across sign-ins: Settings → Push notifications
+const OFF = 'push.off';
+export const pushOn = () => !appStorage.getBoolean(OFF);
+
+const save = (token: string) => (pushOn() ? api.setPushToken(token, 'android').catch(() => {}) : undefined);
+
+/** Android 13+ asks once; true if the phone lets us show notifications. */
+const askPermission = async () =>
+  Number(Platform.Version) < 33 ||
+  (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)) === 'granted';
 
 /** Tapped push → the chat it's about, else the notifications list. */
 const open = (msg: { data?: Record<string, unknown> } | null) => {
@@ -30,8 +40,7 @@ const open = (msg: { data?: Record<string, unknown> } | null) => {
 export async function registerPush() {
   if (!enabled || stop) return;
   try {
-    if (Number(Platform.Version) >= 33)
-      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    if (pushOn()) await askPermission();
     const m = getMessaging();
     const offs = [onTokenRefresh(m, save), onNotificationOpenedApp(m, open)];
     stop = () => offs.forEach(off => off());
@@ -39,6 +48,16 @@ export async function registerPush() {
   } catch (e) {
     console.warn('[push]', e);
   }
+}
+
+/** Settings toggle. Off: the server forgets this phone's token. On: send it again; if the phone blocks notifications, open its settings. */
+export async function setPushOn(on: boolean) {
+  if (!enabled) return;
+  if (on) {
+    if (!(await askPermission())) Linking.openSettings();
+    await api.setPushToken(await getToken(getMessaging()), 'android');
+  } else await api.clearPushToken();
+  appStorage.set(OFF, !on); // only once the server agreed: a failed call (offline) leaves it as it was
 }
 
 /** Sign-out: the server already dropped the token with the session; just stop listening. */

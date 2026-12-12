@@ -257,6 +257,7 @@ export const api = {
   consent: (termsVersion: number, privacyVersion: number) => post<Me>('/me/consent', { termsVersion, privacyVersion }),
   deleteAccount: () => del('/me'),
   setPushToken: (token: string, platform: 'android' | 'ios') => put('/me/push-token', { token, platform }),
+  clearPushToken: () => del('/me/push-token'),
   /** Local file → server URL. The server re-encodes it, so any picked photo works. */
   upload: (uri: string, kind: 'avatar' | 'photo' | 'chat') => {
     const form = new FormData();

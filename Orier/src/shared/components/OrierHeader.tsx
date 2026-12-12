@@ -9,10 +9,9 @@ import { darkColors, lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../../features/auth/authStore';
 import { useAppNavigation } from '@navigation/useAppNavigation';
-import { confirmDialog, showError } from './DialogHost';
+import { confirmDialog } from './DialogHost';
 import { signOut as endSession } from '../../features/auth/session';
 import { useUnreadNotifications } from '../../features/notifications/useUnread';
-import { api } from '../services/api';
 
 const LOGO = require('../../assets/reactanglelogo.png');
 
@@ -148,24 +147,6 @@ const ProfileMenu: React.FC<{
     if (ok) await endSession();
   };
 
-  const deleteAccount = async () => {
-    const ok = await confirmDialog({
-      icon: 'account-remove-outline',
-      title: 'Delete your account?',
-      message:
-        'Your profile, photos, connections and notifications are erased right away. This can’t be undone.',
-      confirmLabel: 'Delete account',
-      destructive: true,
-    });
-    if (!ok) return;
-    try {
-      await api.deleteAccount();
-      await endSession({ callServer: false });
-    } catch (e) {
-      showError(e, 'Couldn’t delete your account');
-    }
-  };
-
   const items: MenuItem[] = [
     {
       icon: 'check-decagram',
@@ -250,14 +231,6 @@ const ProfileMenu: React.FC<{
           label: 'Help center',
           onPress: () => navigation.navigate('HelpCenter'),
         })}
-        <Pressable
-          onPress={() => select(deleteAccount)}
-          style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}
-          accessibilityRole="menuitem"
-        >
-          <MCIcon name="account-remove-outline" size={20} color={colors.error} />
-          <Text style={[styles.itemLabel, styles.signOutText]}>Delete account</Text>
-        </Pressable>
         <Pressable
           onPress={() => select(signOut)}
           style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}
