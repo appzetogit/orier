@@ -18,7 +18,7 @@ as npx tsc -b
 as env VITE_API_URL=https://api.orier.app/v1 npx vite build --outDir dist.new --emptyOutDir --logLevel warn
 as sh -c 'rm -rf dist && mv dist.new dist'
 
-for unit in $(systemctl list-units 'orier-api@*' --no-legend --plain | awk '{print $1}'); do
+for unit in $(ls /etc/systemd/system/multi-user.target.wants | grep '^orier-api@'); do
   port=${unit#orier-api@}; port=${port%.service}
   systemctl restart "$unit"
   i=0; until curl -fs "http://127.0.0.1:$port/ready" >/dev/null; do
