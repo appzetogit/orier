@@ -36,7 +36,7 @@ export default async function adminAuth(fastify: FastifyInstance) {
 
   app.post(
     '/admin/auth/password',
-    { onRequest: requireAdmin(), schema: { body: z.object({ current: z.string().max(200), next: z.string().min(10).max(200) }) } },
+    { onRequest: requireAdmin(), schema: { body: z.object({ current: z.string().max(200), next: z.string().min(10, 'New password must be at least 10 characters').max(200) }) } },
     async (req, reply) => {
       const a = await C.admins.findOne({ _id: req.admin.id }, { projection: { passwordHash: 1 } });
       if (!(await verifyPassword(req.body.current, a!.passwordHash))) throw badRequest('Current password is wrong');

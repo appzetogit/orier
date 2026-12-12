@@ -20,6 +20,8 @@ const REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'scam', 'ip
 // ponytail: 3 s per-node cache of the live list (it's the hottest read); fine until rooms need per-user ranking
 const liveCache = new Map<string, { at: number; rows: unknown }>();
 
+const stageFull = async (roomId: string) =>
+  (await C.participants.countDocuments({ roomId, leftAt: null, role: { $ne: 'listener' } })) >= (await getSettings()).maxSpeakers;
 /** Updates the member if they're in the room now (and match `where`); false if nothing matched. */
 const setMember = async (roomId: string, userId: string, where: object, set: object) =>
   (await C.participants.updateOne({ _id: memberId(roomId, userId), leftAt: null, ...where }, { $set: set })).matchedCount > 0;
@@ -108,6 +110,7 @@ export default async function rooms(fastify: FastifyInstance) {
   app.post('/rooms/:id/stage/:userId/invite', { schema: { params: RoomUser } }, async (req, reply) => {
     const { id, userId } = req.params;
     await requireHost(id, req.user.id);
+    if (await stageFull(id)) throw conflict('The stage is full');
     if (!(await setMember(id, userId, { role: 'listener' }, { invited: true }))) throw badRequest('They are not in the audience');
     const r = await C.rooms.findOne({ _id: id }, { projection: { title: 1 } });
     toUser(userId, 'room.invite', { roomId: id, title: r?.title, by: req.user.fullName });
@@ -118,8 +121,8 @@ export default async function rooms(fastify: FastifyInstance) {
   app.post('/rooms/:id/stage/respond', { schema: { params: IdParam, body: z.object({ accept: z.boolean() }) } }, async (req, reply) => {
     const { id } = req.params;
     const { accept } = req.body;
-    if (accept && (await C.participants.countDocuments({ roomId: id, leftAt: null, role: { $ne: 'listener' } })) >= (await getSettings()).maxSpeakers)
-      throw conflict('The stage is full');
+    // Checked again here: the stage can fill up between the invite and the answer
+    if (accept && (await stageFull(id))) throw conflict('The stage is full');
     if (!(await setMember(id, req.user.id, { invited: true }, { invited: false, handRaised: false, role: accept ? 'speaker' : 'listener' })))
       throw badRequest('No invite to answer');
     if (accept) await setCanPublish(id, req.user.id, true);

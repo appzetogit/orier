@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { C } from './db.ts';
+import { badRequest } from './errors.ts';
 
 export const DEFAULT_SETTINGS = {
   maintenance: false,
@@ -46,6 +47,10 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function saveSettings(patch: Partial<Settings>) {
+  // Checked against the saved values too: a lone min above the stored max would block every new room
+  cache = undefined;
+  const next = { ...(await getSettings()), ...patch };
+  if (next.roomTitleMin > next.roomTitleMax || next.roomDescMin > next.roomDescMax) throw badRequest('A minimum length can’t be more than the maximum');
   await C.settings.updateOne({ _id: 'app' }, { $set: Object.fromEntries(Object.entries(patch).map(([k, v]) => [`data.${k}`, v])) }, { upsert: true });
   cache = undefined;
   return getSettings();

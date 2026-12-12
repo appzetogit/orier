@@ -84,6 +84,9 @@ describe('content + settings', () => {
     expect((await api(m.token, 'GET', '/me', undefined, { 'x-app-version': '1.10.0' })).statusCode).toBe(200);
     await a.call('PATCH', '/admin/settings', { minAppVersion: '0.0.1' });
     expect((await a.call('PATCH', '/admin/settings', { nope: 1 })).statusCode).toBe(400);
+    // a min above the saved max would block every new room
+    expect((await a.call('PATCH', '/admin/settings', { roomTitleMin: 90 })).statusCode).toBe(400);
+    expect((await a.call('GET', '/admin/settings')).json().roomTitleMin).toBe(15);
   });
 
   test('broadcast reaches its audience in batches and counts opens', async () => {
