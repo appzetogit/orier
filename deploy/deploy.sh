@@ -6,7 +6,8 @@ export PATH=/opt/node24/bin:$PATH HOME=/srv/orier
 as() { runuser -u orier -- "$@"; }
 cd /srv/orier/app
 
-as git pull -q --ff-only
+# Re-run from the freshly pulled copy: sh keeps reading the old file otherwise
+[ -z "$ORIER_PULLED" ] && { as git pull -q --ff-only; ORIER_PULLED=1 exec sh "$0"; }
 
 cd backend
 as npm ci --omit=dev --no-audit --no-fund --loglevel=error
