@@ -22,13 +22,14 @@ export const QueryState: React.FC<{
   // A 4xx (ended, not found, removed) is the server's final answer: retrying won't change it
   const status = error instanceof ApiError ? error.status : undefined;
   // …except a full room: a seat frees up as soon as someone leaves
-  const final = !!status && status < 500 && status !== 408 && status !== 429 && (error as ApiError).code !== 'room_full';
+  const full = error instanceof ApiError && error.code === 'room_full';
+  const final = !!status && status < 500 && status !== 408 && status !== 429 && !full;
   return (
     <View style={[styles.box, style]}>
       {error ? (
         <>
           <Icon
-            name={final ? 'alert-circle-outline' : 'cloud-offline-outline'}
+            name={full ? 'people-outline' : final ? 'alert-circle-outline' : 'cloud-offline-outline'}
             size={40}
             color={colors.textMuted}
           />

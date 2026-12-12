@@ -280,7 +280,12 @@ export async function livekitWebhook(app: FastifyInstance) {
     if (roomId && /^[0-9a-f-]{36}$/.test(roomId)) {
       const who = ev.participant?.identity;
       if (ev.event === 'participant_left' && who && !(await inAudio(roomId, who))) await leaveRoom(roomId, who);
-      if (ev.event === 'room_finished') await endRoom(roomId, 'system');
+      if (ev.event === 'room_finished') {
+        // Everyone dropped out of the audio. Empty the room instead of ending it: the auto-end job closes it after the
+        // admin's "auto-end empty rooms" grace, so a host whose network blipped can still come back to their room.
+        const inside = await C.participants.find({ roomId, leftAt: null }, { projection: { userId: 1 } }).toArray();
+        for (const p of inside) await leaveRoom(roomId, p.userId as string);
+      }
     }
     return reply.code(204).send();
   });

@@ -26,5 +26,8 @@ export function validationMessage(v?: { instancePath?: string; message?: string 
   const key = instancePath.split('/').filter(s => s && Number.isNaN(Number(s))).at(-1);
   if (!key) return 'Please check what you entered';
   const name = key.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, c => c.toUpperCase());
-  return message.startsWith('Too small') ? `${name} is too short` : message.startsWith('Too big') ? `${name} is too long` : `${name} is not valid`;
+  // zod says what it measured: "expected number to be >=2", "expected array to have <=100 items", "expected string to have…"
+  const [low, high] = /expected (number|int|bigint)/.test(message) ? ['too low', 'too high'] : /expected array/.test(message) ? ['too few', 'too many'] : ['too short', 'too long'];
+  const verb = /expected array/.test(message) ? 'has' : 'is';
+  return message.startsWith('Too small') ? `${name} ${verb} ${low}` : message.startsWith('Too big') ? `${name} ${verb} ${high}` : `${name} is not valid`;
 }
