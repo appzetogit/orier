@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+const optional = z.string().optional().transform(s => s || undefined);
+
+const env = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().default(4000),
+    MONGODB_URL: z.string().regex(/^mongodb(\+srv)?:\/\//, 'MONGODB_URL must start with mongodb:// or mongodb+srv://'),
+    DB_POOL: z.coerce.number().default(20),
+    /** Empty = in-memory Redis (dev only). */
+    REDIS_URL: optional.pipe(z.url().optional()),
+    CORS_ORIGINS: z.string().default('http://localhost:5173').transform(s => s.split(',')),
+    // Only true behind nginx/LB; otherwise clients could spoof X-Forwarded-For and dodge rate limits
+    TRUST_PROXY: z.stringbool().default(false),
+    /** Base URL the API is reached at; upload URLs are built from it. */
+    PUBLIC_URL: z.url().default('http://localhost:4000'),
+    UPLOAD_DIR: z.string().default('./uploads'),
+    /** HMAC key for OTP codes. */
+    OTP_SECRET: z.string().min(32).default('dev-only-otp-secret-change-me-in-production'),
+    /** SMS Hub India send URL with {phone} and {otp} placeholders. Empty = print OTPs to the console. */
+    SMS_URL: optional,
+    LIVEKIT_URL: optional,
+    LIVEKIT_API_KEY: optional,
+    LIVEKIT_API_SECRET: optional,
+    /** Path to the Firebase service-account JSON. Empty = push disabled. */
+    FCM_SERVICE_ACCOUNT: optional,
+  })
+  .refine(e => e.NODE_ENV !== 'production' || (e.SMS_URL && e.REDIS_URL && !e.OTP_SECRET.startsWith('dev-only')), {
+    message: 'Production needs SMS_URL, REDIS_URL and a real OTP_SECRET',
+  })
+  .parse(process.env);
+
+export const config = { ...env, isProd: env.NODE_ENV === 'production', isTest: env.NODE_ENV === 'test' };

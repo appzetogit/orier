@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'vitest';
+import { api, login, member, newPhone } from './helpers.ts';
+import { smsOutbox } from '../src/lib/sms.ts';
+import { C } from '../src/lib/db.ts';
+
+describe('OTP sign-in', () => {
+  test('new number signs up, same number signs back in', async () => {
+    const first = await login();
+    expect(first.isNew).toBe(true);
+    expect(first.user).toMatchObject({ onboardingStep: 'personal', phone: first.phone });
+    // the resend timer is 60 s, so the second code comes after the window
+    const again = await api(null, 'POST', '/auth/otp/send', { phone: first.phone });
+    expect(again.statusCode).toBe(429);
+  });
+
+  test('wrong code is rejected, code is single use', async () => {
+    const phone = newPhone();
+    await api(null, 'POST', '/auth/otp/send', { phone });
+    const { otp } = smsOutbox.findLast(s => s.phone === phone)!;
+    const wrong = await api(null, 'POST', '/auth/otp/verify', { phone, code: otp === '000000' ? '111111' : '000000' });
+    expect(wrong.statusCode).toBe(400);
+    expect((await api(null, 'POST', '/auth/otp/verify', { phone, code: otp })).statusCode).toBe(200);
+    expect((await api(null, 'POST', '/auth/otp/verify', { phone, code: otp })).statusCode).toBe(400);
+  });
+
+  test('bad phone format', async () => {
+    const res = await api(null, 'POST', '/auth/otp/send', { phone: '98765' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('invalid_input');
+  });
+});
+
+describe('sessions', () => {
+  test('refresh rotates; replaying an old refresh token kills the session', async () => {
+    const s = await login();
+    const r1 = await api(null, 'POST', '/auth/refresh', { refreshToken: s.refreshToken });
+    expect(r1.statusCode).toBe(200);
+    const { accessToken, refreshToken } = r1.json();
+    expect((await api(accessToken, 'GET', '/me')).statusCode).toBe(200);
+    // old access token was replaced
+    expect((await api(s.accessToken, 'GET', '/me')).statusCode).toBe(401);
+    // reuse of the rotated-out token = theft → whole session revoked
+    expect((await api(null, 'POST', '/auth/refresh', { refreshToken: s.refreshToken })).statusCode).toBe(401);
+    expect((await api(accessToken, 'GET', '/me')).statusCode).toBe(401);
+    expect((await api(null, 'POST', '/auth/refresh', { refreshToken })).statusCode).toBe(401);
+  });
+
+  test('logout revokes the access token immediately', async () => {
+    const s = await login();
+    expect((await api(s.accessToken, 'POST', '/auth/logout')).statusCode).toBe(204);
+    expect((await api(s.accessToken, 'GET', '/me')).statusCode).toBe(401);
+  });
+
+  test('no / garbage token', async () => {
+    expect((await api(null, 'GET', '/me')).statusCode).toBe(401);
+    expect((await api('nope', 'GET', '/me')).statusCode).toBe(401);
+  });
+});
+
+describe('onboarding', () => {
+  test('member-only routes wait for onboarding', async () => {
+    const s = await login();
+    expect((await api(s.accessToken, 'GET', '/home')).statusCode).toBe(403);
+    // can't skip the personal step
+    expect((await api(s.accessToken, 'PATCH', '/me', { step: 'photo' })).statusCode).toBe(400);
+  });
+
+  test('under-18 and unknown fields are rejected', async () => {
+    const s = await login();
+    const young = new Date(Date.now() - 10 * 365 * 864e5).toISOString().slice(0, 10);
+    expect((await api(s.accessToken, 'PATCH', '/me', { dob: young })).statusCode).toBe(400);
+    expect((await api(s.accessToken, 'PATCH', '/me', { verified: true })).statusCode).toBe(400);
+  });
+
+  test('outdated legal version blocks consent', async () => {
+    const s = await login();
+    const t = s.accessToken;
+    await api(t, 'PATCH', '/me', { fullName: 'Asha Rao', gender: 'Female', dob: '1996-01-01', step: 'work' });
+    expect((await api(t, 'POST', '/me/consent', { termsVersion: 0, privacyVersion: 0 })).json().error.code).toBe('legal_outdated');
+  });
+
+  test('full onboarding opens the app; links are normalised', async () => {
+    const m = await member('Ravi Kumar');
+    const res = await api(m.token, 'PATCH', '/me', { linkedin: 'linkedin.com/in/ravi', website: 'javascript:alert(1)' });
+    expect(res.statusCode).toBe(400);
+    const ok = await api(m.token, 'PATCH', '/me', { linkedin: 'linkedin.com/in/ravi' });
+    expect(ok.json()).toMatchObject({ linkedin: 'https://linkedin.com/in/ravi', onboardingStep: 'done' });
+    expect((await api(m.token, 'GET', '/home')).statusCode).toBe(200);
+    const exp = (start: string, end: string) => ({ experiences: [{ id: '1', title: 'Dev', company: 'X', start, end, location: '', description: '' }] });
+    expect((await api(m.token, 'PATCH', '/me', exp('01/01/2022', '01/01/2020'))).statusCode).toBe(400);
+    expect((await api(m.token, 'PATCH', '/me', exp('01/01/2020', ''))).statusCode).toBe(200);
+  });
+
+  test('delete account scrubs the user and signs them out', async () => {
+    const m = await member();
+    expect((await api(m.token, 'DELETE', '/me')).statusCode).toBe(204);
+    expect((await api(m.token, 'GET', '/me')).statusCode).toBe(401);
+    const u = await C.users.findOne({ _id: m.id });
+    expect(u).toMatchObject({ status: 'deleted', phone: `deleted:${m.id}` });
+  });
+});

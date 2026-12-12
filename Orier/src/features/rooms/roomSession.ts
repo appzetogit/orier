@@ -1,0 +1,111 @@
+import { useEffect, useReducer } from 'react';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { AudioSession } from '@livekit/react-native';
+import { ConnectionState, Room, RoomEvent } from 'livekit-client';
+import { create } from 'zustand';
+import type { JoinedRoom } from '@services/api';
+import { confirmDialog, permissionDialog } from '@components/DialogHost';
+
+export type MicState = 'speaking' | 'on' | 'off';
+
+// One live room at a time. Audio outlives the room screen, so minimizing keeps you in the room.
+// Created on first use: index.js registers the WebRTC globals after all imports have run.
+let room: Room | null = null;
+const audio = () => (room ??= new Room());
+let connectedTo: string | null = null;
+
+/** Room you're in (null = none); `open` = the room screen is showing. */
+export const useActiveRoom = create<{ id: string | null; title: string; open: boolean }>(() => ({
+  id: null,
+  title: '',
+  open: false,
+}));
+
+// Android foreground service (RoomAudioService.kt): audio and mic keep going with the app in the background
+const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => void } | undefined =
+  NativeModules.RoomAudio;
+
+export async function enterRoom({ room, token, livekitUrl }: JoinedRoom) {
+  useActiveRoom.setState({ id: room.id, title: room.title });
+  if (connectedTo === room.id || !token || !livekitUrl) return;
+  await leaveAudio();
+  connectedTo = room.id;
+  try {
+    await AudioSession.startAudioSession();
+    await audio().connect(livekitUrl, token);
+    RoomAudio?.start(room.title, false);
+  } catch (e) {
+    // Forget the failed attempt so re-opening the room tries again
+    await leaveAudio().catch(() => {});
+    throw e;
+  }
+}
+
+/** Joining another room takes you out of this one (a host's room carries on without them): ask first. */
+export async function canJoin(id: string) {
+  const { id: current, title } = useActiveRoom.getState();
+  return (
+    !current ||
+    current === id ||
+    confirmDialog({
+      icon: 'swap-horizontal',
+      title: `Leave “${title}”?`,
+      message: 'Joining this room takes you out of the one you’re in.',
+      confirmLabel: 'Join',
+    })
+  );
+}
+
+export function exitRoom() {
+  useActiveRoom.setState({ id: null, title: '' });
+  return leaveAudio();
+}
+
+async function leaveAudio() {
+  if (!connectedTo) return;
+  connectedTo = null;
+  RoomAudio?.stop();
+  await audio().disconnect();
+  await AudioSession.stopAudioSession();
+}
+
+/** Speakers only: the server grants publish rights while you're on stage. */
+export async function setMic(on: boolean) {
+  if (audio().state !== ConnectionState.Connected) throw new Error('Audio is still connecting, try again in a moment');
+  if (on && Platform.OS === 'android') {
+    const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    if (r !== PermissionsAndroid.RESULTS.GRANTED)
+      return permissionDialog('Microphone permission needed', 'Allow microphone access to speak in rooms.', r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN);
+    // Re-declare the service as using the mic, or Android silences it in the background
+    RoomAudio?.start(useActiveRoom.getState().title, true);
+  }
+  await audio().localParticipant.setMicrophoneEnabled(on);
+}
+
+const EVENTS = [
+  RoomEvent.ActiveSpeakersChanged,
+  RoomEvent.TrackMuted,
+  RoomEvent.TrackUnmuted,
+  RoomEvent.TrackPublished,
+  RoomEvent.TrackUnpublished,
+  RoomEvent.LocalTrackPublished,
+  RoomEvent.LocalTrackUnpublished,
+  RoomEvent.ParticipantPermissionsChanged,
+  RoomEvent.ConnectionStateChanged,
+];
+
+/** Mic state of anyone in the room (by user id), re-rendering as people talk or mute. */
+export function useMicStates() {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    EVENTS.forEach(e => audio().on(e, bump));
+    return () => {
+      EVENTS.forEach(e => audio().off(e, bump));
+    };
+  }, []);
+  return (id: string): MicState => {
+    const r = audio();
+    const p = id === r.localParticipant.identity ? r.localParticipant : r.remoteParticipants.get(id);
+    return !p?.isMicrophoneEnabled ? 'off' : p.isSpeaking ? 'speaking' : 'on';
+  };
+}

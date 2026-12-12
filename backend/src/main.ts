@@ -1,0 +1,18 @@
+import { config } from './config.ts';
+import { buildApp } from './app.ts';
+import { startJobs } from './jobs.ts';
+import { mongo } from './lib/db.ts';
+import { redis } from './lib/redis.ts';
+
+const app = await buildApp();
+await app.listen({ port: config.PORT, host: '0.0.0.0' });
+const jobs = startJobs();
+
+for (const sig of ['SIGINT', 'SIGTERM'])
+  process.once(sig, async () => {
+    jobs.forEach(clearInterval);
+    await app.close(); // stops accepting, waits for in-flight requests
+    await mongo.close();
+    redis.disconnect();
+    process.exit(0);
+  });

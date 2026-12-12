@@ -1,0 +1,108 @@
+import { describe, expect, test } from 'vitest';
+import { api, member } from './helpers.ts';
+import { C, uuid7 } from '../src/lib/db.ts';
+import { startDueEvents } from '../src/modules/events/routes.ts';
+
+const ROOM = { title: 'Scaling a D2C brand in Tier 2', description: 'War stories from founders who did it on a budget', interest: 'startup' };
+
+describe('rooms', () => {
+  test('host flow: create, audience joins, stage invite, chat, end', async () => {
+    const [host, guest, other] = await Promise.all([member('Host Hema'), member('Guest Gopal'), member()]);
+
+    const created = await api(host.token, 'POST', '/rooms', ROOM);
+    expect(created.statusCode).toBe(200);
+    const { room, role } = created.json();
+    expect(role).toBe('host');
+    expect(room).toMatchObject({ title: ROOM.title, status: 'live', host: { id: host.id } });
+    // one live room per host
+    expect((await api(host.token, 'POST', '/rooms', ROOM)).statusCode).toBe(409);
+
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/join`)).json().role).toBe('listener');
+    await api(other.token, 'POST', `/rooms/${room.id}/join`);
+    expect((await api(guest.token, 'GET', '/rooms/live')).json().find((r: { id: string }) => r.id === room.id).listeners).toBe(3);
+
+    // hand → invite → accept
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/hand`, { raised: true })).statusCode).toBe(204);
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/stage/${other.id}/invite`)).statusCode).toBe(403); // not host
+    expect((await api(host.token, 'POST', `/rooms/${room.id}/stage/${guest.id}/invite`)).statusCode).toBe(204);
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/stage/respond`, { accept: true })).statusCode).toBe(204);
+    const detail = (await api(other.token, 'GET', `/rooms/${room.id}`)).json();
+    expect(detail.stage.map((p: { id: string; role: string }) => [p.id, p.role])).toEqual([[host.id, 'host'], [guest.id, 'speaker']]);
+    expect(detail.audience.map((p: { id: string }) => p.id)).toEqual([other.id]);
+
+    // chat + profanity mask + likes
+    const msg = (await api(other.token, 'POST', `/rooms/${room.id}/messages`, { text: 'great shit' })).json();
+    expect(msg.text).toBe('great ****');
+    expect((await api(host.token, 'PUT', `/rooms/${room.id}/messages/${msg.id}/like`)).json()).toEqual({ likes: 1, liked: true });
+    expect((await api(host.token, 'PUT', `/rooms/${room.id}/messages/${msg.id}/like`)).json().likes).toBe(1); // idempotent
+    expect((await api(guest.token, 'GET', `/rooms/${room.id}/messages`)).json().items[0]).toMatchObject({ id: msg.id, likes: 1 });
+
+    // whatsapp link is normalised
+    const wa = await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 'chat.whatsapp.com/AbCdEfGhIjK123' });
+    expect(wa.json().whatsappLink).toBe('https://chat.whatsapp.com/AbCdEfGhIjK123');
+
+    // kick: removed and can't come back
+    expect((await api(host.token, 'DELETE', `/rooms/${room.id}/participants/${other.id}`)).statusCode).toBe(204);
+    expect((await api(other.token, 'POST', `/rooms/${room.id}/join`)).statusCode).toBe(403);
+
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/end`)).statusCode).toBe(403);
+    expect((await api(host.token, 'POST', `/rooms/${room.id}/end`)).statusCode).toBe(204);
+    expect((await api(guest.token, 'POST', `/rooms/${room.id}/join`)).statusCode).toBe(404);
+  });
+
+  test('validation: title length and topic come from settings / taxonomy', async () => {
+    const m = await member();
+    expect((await api(m.token, 'POST', '/rooms', { ...ROOM, title: 'short' })).statusCode).toBe(400);
+    expect((await api(m.token, 'POST', '/rooms', { ...ROOM, interest: 'nope' })).statusCode).toBe(400);
+  });
+
+  test('joining a room leaves the previous one', async () => {
+    const [h1, h2, u] = await Promise.all([member(), member(), member()]);
+    const r1 = (await api(h1.token, 'POST', '/rooms', ROOM)).json().room;
+    const r2 = (await api(h2.token, 'POST', '/rooms', ROOM)).json().room;
+    await api(u.token, 'POST', `/rooms/${r1.id}/join`);
+    await api(u.token, 'POST', `/rooms/${r1.id}/join`); // double tap doesn't double count
+    expect((await api(u.token, 'GET', `/rooms/${r1.id}`)).json().listeners).toBe(2);
+    await api(u.token, 'POST', `/rooms/${r2.id}/join`);
+    expect((await api(u.token, 'GET', `/rooms/${r1.id}`)).json()).toMatchObject({ listeners: 1, me: null });
+    expect((await api(u.token, 'POST', `/rooms/${r1.id}/messages`, { text: 'hi' })).statusCode).toBe(403);
+  });
+
+  test('reports: once per room, never your own', async () => {
+    const [h, u] = await Promise.all([member(), member()]);
+    const r = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
+    expect((await api(h.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'spam' })).statusCode).toBe(400);
+    expect((await api(u.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'other' })).statusCode).toBe(400); // needs details
+    expect((await api(u.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'spam' })).statusCode).toBe(201);
+    expect((await api(u.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'scam' })).statusCode).toBe(409);
+  });
+
+  test('host account starting a room notifies people with live alerts on', async () => {
+    const [h, fan] = await Promise.all([member('Alert Host'), member()]);
+    await api(fan.token, 'PUT', `/users/${h.id}/alert`);
+    const r = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
+    await new Promise(res => setTimeout(res, 300)); // fan-out isn't awaited by the request
+    expect((await api(fan.token, 'GET', '/notifications')).json().items[0]).toMatchObject({ kind: 'room_live', entityId: r.id });
+  });
+});
+
+test('event room opens empty; the host joins as host; nobody joining lets it auto-end', async () => {
+  const host = await member('Event Host');
+  // Daily at the current India minute, so it is due right now
+  const hhmm = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(11, 16);
+  const eventId = uuid7();
+  await C.events.insertOne({
+    _id: eventId, title: 'Morning founders circle', description: 'Daily open mic for founders', imageUrl: '', cadence: 'daily', time: hhmm,
+    weekday: null, date: null, active: true, hostId: host.id, roomId: null, rsvps: 0, createdAt: new Date(),
+  });
+  await startDueEvents();
+  const { roomId } = (await C.events.findOne({ _id: eventId }))!;
+  const r = await C.rooms.findOne({ _id: roomId });
+  expect(r).toMatchObject({ listeners: 0 });
+  expect(r!.emptySince).not.toBeNull();
+  expect((await api(host.token, 'GET', `/rooms/${roomId}`)).json().me).toBeNull(); // not counted as present
+
+  const joined = (await api(host.token, 'POST', `/rooms/${roomId}/join`)).json();
+  expect(joined.role).toBe('host');
+  expect(joined.room.listeners).toBe(1);
+});

@@ -1,0 +1,15 @@
+# Local MongoDB (single-node replica set, so transactions work) + Redis. Atlas works too: set MONGODB_URL.
+services:
+  mongo:
+    image: mongo:8
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    ports: ['27017:27017']
+    volumes: [mongo:/data/db]
+    healthcheck:
+      test: mongosh --quiet --eval "try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }"
+      interval: 5s
+  redis:
+    image: redis:8-alpine
+    ports: ['6379:6379']
+volumes:
+  mongo:

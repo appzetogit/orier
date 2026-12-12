@@ -1,0 +1,76 @@
+import React, { useRef, useState } from 'react';
+import { PermissionsAndroid, Platform } from 'react-native';
+import {
+  launchCamera,
+  launchImageLibrary,
+  ImagePickerResponse,
+  CameraOptions,
+} from 'react-native-image-picker';
+import { PhotoSourceSheet } from '../../features/auth/components/PhotoSourceSheet';
+import { infoDialog, permissionDialog } from '@components/DialogHost';
+
+const OPTIONS: CameraOptions = {
+  mediaType: 'photo',
+  maxWidth: 1200,
+  maxHeight: 1200,
+  quality: 0.8,
+};
+
+const cameraAllowed = async () => {
+  if (Platform.OS !== 'android') return true;
+  const r = await PermissionsAndroid.request(
+    PermissionsAndroid.PERMISSIONS.CAMERA,
+  );
+  if (r === PermissionsAndroid.RESULTS.GRANTED) return true;
+  permissionDialog(
+    'Camera permission needed',
+    'Allow camera access in Settings to take a photo.',
+    r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
+  );
+  return false;
+};
+
+/**
+ * Camera-or-gallery picker with the shared bottom sheet.
+ * `open(onPicked)` shows the sheet; render `sheet` once in the screen.
+ */
+/** `camera`: front for profile selfies, back for photos sent in chat. */
+export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' = 'front') => {
+  const [visible, setVisible] = useState(false);
+  const callback = useRef<(uri: string) => void>(() => {});
+
+  const handle = (res: ImagePickerResponse) => {
+    if (res.didCancel) return;
+    if (res.errorCode) {
+      return infoDialog({
+        icon: 'camera-off-outline',
+        title: 'Could not get photo',
+        message: res.errorMessage ?? 'Please try again.',
+      });
+    }
+    const uri = res.assets?.[0]?.uri;
+    if (uri) callback.current(uri);
+  };
+
+  const open = (onPicked: (uri: string) => void) => {
+    callback.current = onPicked;
+    setVisible(true);
+  };
+
+  const sheet = (
+    <PhotoSourceSheet
+      visible={visible}
+      title={title}
+      onCamera={async () =>
+        (await cameraAllowed()) &&
+        handle(await launchCamera({ ...OPTIONS, cameraType: camera }))
+      }
+      onGallery={async () =>
+        handle(await launchImageLibrary({ ...OPTIONS, selectionLimit: 1 }))
+      }
+      onClose={() => setVisible(false)}
+    />
+  );
+
+  return { open, sheet };
+};

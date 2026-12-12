@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+backend/secrets/
+*.pem
+*.p12
+
+# runtime data
+backend/uploads/
+backend/.test-uploads/

@@ -1,0 +1,81 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { config } from '../../config.ts';
+import { C, uuid7 } from '../../lib/db.ts';
+import { redis } from '../../lib/redis.ts';
+import { AppError, badRequest, forbidden, tooMany } from '../../lib/errors.ts';
+import { limit, today, typed } from '../../lib/util.ts';
+import { sendOtp } from '../../lib/sms.ts';
+import { getSettings } from '../../lib/settings.ts';
+import { createSession, refreshSession, requireUser, revokeSession } from '../../lib/auth.ts';
+import { activity } from '../admin/log.ts';
+import { meById } from '../me/routes.ts';
+import { newUser } from '../users/service.ts';
+
+// ponytail: India-only (the SMS provider is Indian); widen with the app's country picker
+const Phone = z.string().regex(/^\+91[6-9]\d{9}$/, 'Enter a valid Indian mobile number');
+const OTP_TTL = 300;
+const hmac = (phone: string, code: string) => createHmac('sha256', config.OTP_SECRET).update(`${phone}:${code}`).digest();
+
+export default async function auth(fastify: FastifyInstance) {
+  const app = typed(fastify);
+
+  app.post('/auth/otp/send', { schema: { body: z.object({ phone: Phone }) } }, async (req, reply) => {
+    const { phone } = req.body;
+    // 1 per minute matches the app's resend timer; hour/day caps stop SMS-pumping fraud
+    await limit(`otp:m:${phone}`, 1, 60, 'Wait a minute before asking for another code');
+    await limit(`otp:h:${phone}`, 5, 3600);
+    await limit(`otp:d:${phone}`, 10, 86400);
+    await limit(`otp:ip:${req.ip}`, 100, 3600); // per-IP stays loose: Indian carriers put thousands of phones behind one IP
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await redis.multi().set(`otp:${phone}`, hmac(phone, code).toString('base64'), 'EX', OTP_TTL).del(`otp:t:${phone}`).pfadd(`hll:${today()}:phones`, phone).exec();
+    await sendOtp(phone, code);
+    return reply.code(204).send();
+  });
+
+  app.post(
+    '/auth/otp/verify',
+    { schema: { body: z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'ios']).optional() }) } },
+    async req => {
+      const { phone, code, platform } = req.body;
+      if (Number(await redis.get(`otp:f:${phone}`)) >= 10) throw tooMany('Too many wrong codes, try again in an hour');
+      const stored = await redis.get(`otp:${phone}`);
+      const ok = !!stored && timingSafeEqual(Buffer.from(stored, 'base64'), hmac(phone, code));
+      if (!ok) {
+        const [, , [, tries]] = (await redis.multi().incr(`otp:f:${phone}`).expire(`otp:f:${phone}`, 3600).incr(`otp:t:${phone}`).exec()) as [unknown, unknown, [null, number]];
+        if (tries >= 5) await redis.del(`otp:${phone}`); // 5 tries per code, then a new code is needed
+        throw badRequest(stored ? 'That code is wrong' : 'Code expired, ask for a new one', 'invalid_code');
+      }
+      await redis.del(`otp:${phone}`, `otp:t:${phone}`);
+
+      const fields = { projection: { status: 1, suspendedUntil: 1 } };
+      let user = await C.users.findOne({ phone }, fields);
+      const isNew = !user;
+      if (!user) {
+        if (!(await getSettings()).signupsOpen) throw forbidden('New sign-ups are paused right now');
+        // Upsert on the unique phone: two verifies racing still make one account
+        user = await C.users.findOneAndUpdate({ phone }, { $setOnInsert: newUser(uuid7(), phone) }, { upsert: true, returnDocument: 'after', ...fields });
+        await redis.multi().incr(`c:${today()}:signups`).expire(`c:${today()}:signups`, 3 * 86400).exec();
+        await activity('signup', `New signup ${phone.slice(0, 3)}••••${phone.slice(-2)}`, `/admin/users/${user!._id}`);
+      }
+      if (user!.status === 'banned') throw new AppError(403, 'banned', 'This account has been banned');
+      if (user!.status === 'suspended') {
+        if (new Date(user!.suspendedUntil) > new Date())
+          throw new AppError(403, 'suspended', `This account is suspended until ${new Date(user!.suspendedUntil).toDateString()}`);
+        await C.users.updateOne({ _id: user!._id }, { $set: { status: 'active', statusReason: null, suspendedUntil: null } });
+      }
+      return { ...(await createSession(user!._id, platform ?? null)), isNew, user: await meById(user!._id) };
+    },
+  );
+
+  app.post('/auth/refresh', { schema: { body: z.object({ refreshToken: z.string().min(20).max(100) }) } }, async req => {
+    await limit(`refresh:${req.ip}`, 60, 3600);
+    return refreshSession(req.body.refreshToken);
+  });
+
+  app.post('/auth/logout', { onRequest: requireUser }, async (req, reply) => {
+    await revokeSession(req.sessionId);
+    return reply.code(204).send();
+  });
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "136287746991",
+    "project_id": "orier-8fd47",
+    "storage_bucket": "orier-8fd47.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:136287746991:android:8675c63f8e168a0f0c0d5a",
+        "android_client_info": {
+          "package_name": "com.orier.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1BA5wTyRlFdU2ArlQEl-F9vNXcQgSbLE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
