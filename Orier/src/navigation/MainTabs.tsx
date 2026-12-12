@@ -212,7 +212,8 @@ export const MainTabs: React.FC = () => {
       />
         <Tab.Screen name="Profile" component={ProfileTab} />
       </Tab.Navigator>
-      {!tabBarHidden && <RoomBar bottom={BAR_HEIGHT + bottom + 10} />}
+      {/* Always mounted: it holds the room's live channel. Unmounting it while room chat hid the tab bar dropped chat events */}
+      <RoomBar bottom={BAR_HEIGHT + bottom + 10} hidden={tabBarHidden} />
     </View>
   );
 };

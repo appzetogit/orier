@@ -23,6 +23,8 @@ export function connectSocket() {
     if (reconnect) queryClient.invalidateQueries();
     reconnect = true;
   });
+  // A room opened or ended somewhere, or its headcount moved: refetch the live lists on screen (others are only marked stale)
+  socket.on('rooms.changed', () => ['home', 'rooms'].forEach(k => queryClient.invalidateQueries({ queryKey: [k] })));
   return socket;
 }
 

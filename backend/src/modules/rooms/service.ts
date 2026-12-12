@@ -4,7 +4,7 @@ import { AppError, forbidden, notFound } from '../../lib/errors.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { cards, CARD, toCard, today } from '../../lib/util.ts';
 import { closeAudio, joinToken, livekitUrl } from '../../lib/livekit.ts';
-import { leaveRoomChannel, toAdmins, toRoom } from '../../lib/realtime.ts';
+import { leaveRoomChannel, roomsChanged, toAdmins, toRoom } from '../../lib/realtime.ts';
 import type { AuthUser } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
 import { notify } from '../notifications/service.ts';
@@ -119,6 +119,7 @@ export async function joinRoom(roomId: string, user: AuthUser) {
     );
     await emitMember(roomId, user.id);
     toAdmins('room.updated', { id: roomId, patch: { listeners: r?.listeners ?? 0 } });
+    roomsChanged();
   }
   const now = (await roleIn(roomId, user.id))!;
   return { role: now, token: await joinToken(roomId, user.id, user.fullName, now !== 'listener'), livekitUrl };
@@ -140,6 +141,7 @@ export async function leaveRoom(roomId: string, userId: string) {
   leaveRoomChannel(userId, roomId);
   toRoom(roomId, 'room.member', { id: userId, left: true });
   toAdmins('room.updated', { id: roomId, patch: { listeners: r?.listeners ?? 0 } });
+  roomsChanged();
   return true;
 }
 
@@ -160,6 +162,7 @@ export async function endRoom(roomId: string, by: 'host' | 'admin' | 'system') {
   await closeAudio(roomId);
   toRoom(roomId, 'room.ended', { roomId, by });
   toAdmins('room.ended', { id: roomId, at: Date.now(), by });
+  roomsChanged();
   await activity('room.end', `“${r.title}” ended${by === 'host' ? '' : ` by ${by}`}`, `/admin/rooms/${roomId}`);
   return true;
 }
@@ -207,6 +210,7 @@ export async function createRoom(host: Pick<AuthUser, 'id' | 'fullName'>, o: { t
   const { id, title, description, interest, hostId, startedAt, listeners } = out(doc);
   const room = { id, title, description, interest, hostId, startedAt, listeners };
   toAdmins('room.started', room);
+  roomsChanged();
   await activity('room.start', `${host.fullName} started “${o.title}”`, `/admin/rooms/${id}`);
   // People who turned on alerts for this host. ponytail: inline fan-out; move to a queue if hosts get 100k+ alert subscribers
   const fans = await C.liveAlerts.distinct('userId', { targetId: host.id });

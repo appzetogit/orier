@@ -6,12 +6,12 @@ import { useRoomChannel, useSocketEvent } from '@services/socket';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { useThemeColors } from '@theme/useStyles';
-import { exitRoom, useActiveRoom } from './roomSession';
+import { exitRoom, setMic, useActiveRoom } from './roomSession';
 
 const isActive = (roomId: string) => roomId === useActiveRoom.getState().id;
 
 /** Keeps the app in step with the room you're in, and floats a "back to room" pill while it's minimized. */
-export const RoomBar: React.FC<{ bottom: number }> = ({ bottom }) => {
+export const RoomBar: React.FC<{ bottom: number; hidden: boolean }> = ({ bottom, hidden }) => {
   const { id, title, open } = useActiveRoom();
   const colors = useThemeColors();
   const { openRoom } = useAppNavigation();
@@ -39,10 +39,16 @@ export const RoomBar: React.FC<{ bottom: number }> = ({ bottom }) => {
       confirmLabel: 'Join stage',
       cancelLabel: 'Not now',
     });
-    api.answerInvite(e.roomId, accept).catch(err => showError(err));
+    try {
+      await api.answerInvite(e.roomId, accept);
+      // They chose to speak: open the mic straight away (they can mute from the room)
+      if (accept) await setMic(true);
+    } catch (err) {
+      showError(err);
+    }
   });
 
-  if (!id || open) return null;
+  if (!id || open || hidden) return null;
   const leave = () => {
     exitRoom();
     api.leaveRoom(id).catch(() => {});

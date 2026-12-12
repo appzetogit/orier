@@ -69,3 +69,16 @@ test('admin namespace uses the session cookie', async () => {
   expect((await started).title).toBe('Admin should see this');
   s.close();
 });
+
+test('everyone hears when a room opens or ends, so Home updates live', { timeout: 10_000 }, async () => {
+  const [h, bystander] = await Promise.all([member(), member()]);
+  const s = await connect('/', { auth: { token: bystander.token } });
+  // Pushes are throttled to one per 3 s, so each wait can take up to that
+  const opened = next(s, 'rooms.changed');
+  const room = (await api(h.token, 'POST', '/rooms', { title: 'Room that shows up live', description: 'Home should list it right away', interest: null })).json().room;
+  await opened;
+  const ended = next(s, 'rooms.changed');
+  await api(h.token, 'POST', `/rooms/${room.id}/end`);
+  await ended;
+  s.close();
+});

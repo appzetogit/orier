@@ -16,6 +16,25 @@ export const toRoom = (roomId: string, event: string, data: unknown) => {
   io?.of('/admin').to(`r:${roomId}`).emit(event, data);
 };
 export const toAdmins = (event: string, data: unknown) => io?.of('/admin').to('admins').emit(event, data);
+
+// The live-room list changed (opened, ended, people in/out): open Home / topic screens refetch it.
+// ponytail: everyone on those screens refetches, so at most one push per 3 s per node; send the changed room instead if that load bites
+let roomsTimer: NodeJS.Timeout | undefined;
+let roomsDirty = false;
+export function roomsChanged() {
+  if (roomsTimer) {
+    roomsDirty = true;
+    return;
+  }
+  io?.emit('rooms.changed');
+  roomsTimer = setTimeout(() => {
+    roomsTimer = undefined;
+    if (!roomsDirty) return;
+    roomsDirty = false;
+    roomsChanged();
+  }, 3000);
+  roomsTimer.unref();
+}
 export const disconnectSession = (sessionId: string) => io?.in(`s:${sessionId}`).disconnectSockets(true);
 export const leaveRoomChannel = (userId: string, roomId: string) => io?.in(`u:${userId}`).socketsLeave(`r:${roomId}`);
 

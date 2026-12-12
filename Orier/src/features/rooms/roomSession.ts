@@ -69,9 +69,27 @@ async function leaveAudio() {
   await AudioSession.stopAudioSession();
 }
 
+/** True once LiveKit has the stage grant for us; it lands a moment after the server moves us on stage. */
+function canSpeak(waitMs = 8000) {
+  const r = audio();
+  const ok = () => !!r.localParticipant.permissions?.canPublish;
+  if (ok()) return Promise.resolve(true);
+  return new Promise<boolean>(resolve => {
+    const done = (v: boolean) => {
+      clearTimeout(timer);
+      r.off(RoomEvent.ParticipantPermissionsChanged, check);
+      resolve(v);
+    };
+    const check = () => ok() && done(true);
+    const timer = setTimeout(() => done(false), waitMs);
+    r.on(RoomEvent.ParticipantPermissionsChanged, check);
+  });
+}
+
 /** Speakers only: the server grants publish rights while you're on stage. */
 export async function setMic(on: boolean) {
   if (audio().state !== ConnectionState.Connected) throw new Error('Audio is still connecting, try again in a moment');
+  if (on && !(await canSpeak())) throw new Error('You can’t speak in this room right now');
   if (on && Platform.OS === 'android') {
     const r = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
     if (r !== PermissionsAndroid.RESULTS.GRANTED)

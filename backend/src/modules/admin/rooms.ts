@@ -6,7 +6,7 @@ import { redis } from '../../lib/redis.ts';
 import { badRequest, notFound } from '../../lib/errors.ts';
 import { requireAdmin } from '../../lib/auth.ts';
 import { muteInAudio, removeFromAudio, setCanPublish } from '../../lib/livekit.ts';
-import { toAdmins, toRoom, toUser } from '../../lib/realtime.ts';
+import { roomsChanged, toAdmins, toRoom, toUser } from '../../lib/realtime.ts';
 import { cards, IdParam, Paging, typed } from '../../lib/util.ts';
 import { emitMember, endRoom, leaveRoom, memberId, stageOf } from '../rooms/service.ts';
 import { audit } from './log.ts';
@@ -118,6 +118,7 @@ export default async function adminRooms(fastify: FastifyInstance) {
       if (!r) throw notFound('Room not found');
       toRoom(req.params.id, 'room.updated', { id: req.params.id, ...req.body });
       toAdmins('room.updated', { id: req.params.id, patch: req.body });
+      if ('featured' in req.body) roomsChanged();
       const action = 'featured' in req.body ? (req.body.featured ? 'room.feature' : 'room.unfeature') : 'room.remove_whatsapp';
       await audit(req, action, 'room', req.params.id, r.title);
       return { ok: true };

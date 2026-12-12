@@ -17,7 +17,7 @@ const MessageParam = z.object({ id: z.uuid(), mid: z.uuid() });
 const WHATSAPP = /^(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,})\/?(?:\?\S*)?$/i;
 const REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'scam', 'ip', 'other'] as const;
 
-// ponytail: 3 s per-node cache of the live list (it's the hottest read); fine until rooms need per-user ranking
+// ponytail: 1 s per-node cache of the live list (it's the hottest read, and every rooms.changed push refetches it); fine until rooms need per-user ranking
 const liveCache = new Map<string, { at: number; rows: unknown }>();
 
 const stageFull = async (roomId: string) =>
@@ -48,7 +48,7 @@ export default async function rooms(fastify: FastifyInstance) {
   app.get('/rooms/live', { schema: { querystring: z.object({ interest: z.string().max(40).optional() }) } }, async req => {
     const key = req.query.interest ?? '';
     const hit = liveCache.get(key);
-    if (hit && Date.now() - hit.at < 3000) return hit.rows;
+    if (hit && Date.now() - hit.at < 1000) return hit.rows;
     const rows = await liveRooms(req.query.interest);
     liveCache.set(key, { at: Date.now(), rows });
     return rows;
@@ -283,6 +283,10 @@ export async function livekitWebhook(app: FastifyInstance) {
     if (roomId && /^[0-9a-f-]{36}$/.test(roomId)) {
       const who = ev.participant?.identity;
       if (ev.event === 'participant_left' && who && !(await inAudio(roomId, who))) await leaveRoom(roomId, who);
+      // Their token only allows speaking if they were on stage when they joined. A reconnect after being moved on stage, or a
+      // stage grant sent before their audio had connected, leaves them unable to speak: grant it again from the room's state
+      if (ev.event === 'participant_joined' && who && !ev.participant?.permission?.canPublish && ['host', 'speaker'].includes((await roleIn(roomId, who)) ?? ''))
+        await setCanPublish(roomId, who, true);
       if (ev.event === 'room_finished') {
         // Everyone dropped out of the audio. Empty the room instead of ending it: the auto-end job closes it after the
         // admin's "auto-end empty rooms" grace, so a host whose network blipped can still come back to their room.
