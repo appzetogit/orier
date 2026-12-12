@@ -1,0 +1,25 @@
+# One API process per port: systemctl enable --now orier-api@4003, then add it to the upstream in orier.nginx.conf.
+# Instances are stateless (Redis adapter, Redis job locks, shared uploads dir), so scaling out = more ports.
+[Unit]
+Description=Orier API on port %i
+After=network-online.target redis-server.service
+Wants=network-online.target
+
+[Service]
+User=orier
+WorkingDirectory=/srv/orier/app/backend
+EnvironmentFile=/srv/orier/shared/.env
+Environment=PORT=%i
+ExecStart=/opt/node24/bin/node src/main.ts
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+LimitNOFILE=65535
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/orier/shared/uploads
+
+[Install]
+WantedBy=multi-user.target
