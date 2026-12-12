@@ -106,3 +106,43 @@ test('event room opens empty; the host joins as host; nobody joining lets it aut
   expect(joined.role).toBe('host');
   expect(joined.room.listeners).toBe(1);
 });
+
+test('room capacity: last seat race, full room, host bypass, double tap', async () => {
+  const { saveSettings } = await import('../src/lib/settings.ts');
+  await saveSettings({ maxRoomMembers: 3 });
+  try {
+    const [host, ...people] = await Promise.all([member('Cap Host'), member(), member(), member(), member(), member()]);
+    const { room } = (await api(host.token, 'POST', '/rooms', ROOM)).json();
+    const join = (t: string) => api(t, 'POST', `/rooms/${room.id}/join`);
+    const listeners = async () => (await C.rooms.findOne({ _id: room.id }))!.listeners;
+
+    // 5 people race for 2 seats: exactly 2 get in, the rest see room_full
+    const res = await Promise.all(people.map(p => join(p.token)));
+    const codes = res.map(r => r.statusCode).sort();
+    expect(codes).toEqual([200, 200, 409, 409, 409]);
+    expect(res.find(r => r.statusCode === 409)!.json().error.code).toBe('room_full');
+    expect(await listeners()).toBe(3);
+
+    // already inside: joining again is fine and doesn't take another seat
+    const inside = people[res.findIndex(r => r.statusCode === 200)]!;
+    expect((await join(inside.token)).statusCode).toBe(200);
+    expect(await listeners()).toBe(3);
+
+    // host leaves and gets back in even though the room is full
+    await api(host.token, 'POST', `/rooms/${room.id}/leave`);
+    await join(people[res.findIndex(r => r.statusCode === 409)]!.token); // takes the host's seat
+    expect(await listeners()).toBe(3);
+    expect((await join(host.token)).json().role).toBe('host');
+    expect(await listeners()).toBe(4);
+
+    // someone leaves, a seat frees up; a double tap still counts once
+    await api(inside.token, 'POST', `/rooms/${room.id}/leave`);
+    await saveSettings({ maxRoomMembers: 10 }); // headroom: a double tap on the very last seat can bounce the duplicate request
+    const late = people.find((_, i) => res[i]!.statusCode === 409 && i !== res.findIndex(r => r.statusCode === 409))!;
+    const tap = await Promise.all([join(late.token), join(late.token)]);
+    expect(tap.every(r => r.statusCode === 200)).toBe(true);
+    expect(await listeners()).toBe(4);
+  } finally {
+    await saveSettings({ maxRoomMembers: 1000 });
+  }
+});

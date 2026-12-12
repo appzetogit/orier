@@ -21,7 +21,8 @@ export const QueryState: React.FC<{
   const colors = useThemeColors();
   // A 4xx (ended, not found, removed) is the server's final answer: retrying won't change it
   const status = error instanceof ApiError ? error.status : undefined;
-  const final = !!status && status < 500 && status !== 408 && status !== 429;
+  // …except a full room: a seat frees up as soon as someone leaves
+  const final = !!status && status < 500 && status !== 408 && status !== 429 && (error as ApiError).code !== 'room_full';
   return (
     <View style={[styles.box, style]}>
       {error ? (

@@ -7,7 +7,7 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import {
-  IconAlertTriangle, IconBroadcast, IconCalendarEvent, IconFileText, IconLayoutDashboard, IconLogout,
+  IconAdjustmentsHorizontal, IconAlertTriangle, IconBroadcast, IconCalendarEvent, IconFileText, IconLayoutDashboard, IconLogout,
   IconHelpCircle, IconHash, IconLayoutBottombar, IconListNumbers, IconMicrophone, IconMicrophone2, IconMoon, IconSettings, IconShieldCheck,
   IconSparkles, IconSun, IconTags, IconUsers,
 } from '@tabler/icons-react';
@@ -44,6 +44,7 @@ const NAV = [
   {
     group: 'System',
     items: [
+      { to: '/admin/operations', label: 'Operations', icon: IconAdjustmentsHorizontal },
       { to: '/admin/settings', label: 'Settings', icon: IconSettings },
     ],
   },

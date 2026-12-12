@@ -1,6 +1,7 @@
 import type { Document, Filter, FindOptions } from 'mongodb';
 import { C, out, uuid7 } from '../../lib/db.ts';
-import { forbidden, notFound } from '../../lib/errors.ts';
+import { AppError, forbidden, notFound } from '../../lib/errors.ts';
+import { getSettings } from '../../lib/settings.ts';
 import { cards, CARD, toCard, today } from '../../lib/util.ts';
 import { closeAudio, joinToken, livekitUrl } from '../../lib/livekit.ts';
 import { leaveRoomChannel, toAdmins, toRoom } from '../../lib/realtime.ts';
@@ -76,25 +77,42 @@ export async function joinRoom(roomId: string, user: AuthUser) {
   const _id = memberId(roomId, user.id);
   const prev = await C.participants.findOne({ _id });
   if (prev?.kicked) throw forbidden('The host removed you from this room');
-  if (!prev || prev.leftAt) await leaveAll(user.id);
+  const role: Role = room.hostId === user.id ? 'host' : 'listener';
+  const entering = !prev || !!prev.leftAt;
+  if (entering) {
+    // Take a seat atomically before anything else: people racing for the last seat can't overfill the room.
+    // The host always gets in; lowering the limit never removes anyone already inside.
+    const { maxRoomMembers } = await getSettings();
+    const seat = await C.rooms.updateOne(
+      { _id: roomId, status: 'live', ...(role === 'host' ? {} : { listeners: { $lt: maxRoomMembers } }) },
+      { $inc: { listeners: 1 } },
+    );
+    if (!seat.modifiedCount) throw new AppError(409, 'room_full', 'This room is full right now. Try again in a bit.');
+    await leaveAll(user.id);
+  }
 
   // Atomic: only a fresh (re)join wins, so double taps can't count someone twice
-  const role: Role = room.hostId === user.id ? 'host' : 'listener';
-  const fresh = !prev
-    ? await C.participants
-        .insertOne({ _id, roomId, userId: user.id, role, handRaised: false, invited: false, joinedAt: new Date(), leftAt: null, kicked: false })
-        .then(() => true, (e: { code?: number }) => (e.code === 11000 ? false : Promise.reject(e)))
-    : prev.leftAt
-      ? (await C.participants.updateOne(
-          { _id, leftAt: { $ne: null } },
-          { $set: { role: prev.role === 'host' ? 'host' : role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false } },
-        )).modifiedCount > 0
-      : false;
+  let fresh = false;
+  try {
+    fresh = !prev
+      ? await C.participants
+          .insertOne({ _id, roomId, userId: user.id, role, handRaised: false, invited: false, joinedAt: new Date(), leftAt: null, kicked: false })
+          .then(() => true, (e: { code?: number }) => (e.code === 11000 ? false : Promise.reject(e)))
+      : prev.leftAt
+        ? (await C.participants.updateOne(
+            { _id, leftAt: { $ne: null } },
+            { $set: { role: prev.role === 'host' ? 'host' : role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false } },
+          )).modifiedCount > 0
+        : false;
+  } finally {
+    // Lost a double-tap race (the other request is the one inside) or the write failed: give the seat back
+    if (entering && !fresh) await C.rooms.updateOne({ _id: roomId }, { $inc: { listeners: -1 } });
+  }
   if (fresh) {
     const r = await C.rooms.findOneAndUpdate(
       { _id: roomId },
       [
-        { $set: { listeners: { $add: ['$listeners', 1] }, totalJoins: { $add: ['$totalJoins', 1] }, emptySince: null } },
+        { $set: { totalJoins: { $add: ['$totalJoins', 1] }, emptySince: null } },
         { $set: { peakListeners: { $max: ['$peakListeners', '$listeners'] } } },
       ],
       { returnDocument: 'after', projection: { listeners: 1 } },

@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   roomDescMin: 20,
   roomDescMax: 120,
   maxSpeakers: 20,
+  maxRoomMembers: 1000, // everyone in a room, host included
   autoEndEmptyMins: 10,
   autoSuspendReports: 5,
   chatProfanityFilter: true,
@@ -26,6 +27,7 @@ export const SettingsPatch = z
     roomDescMin: z.int().min(0).max(200),
     roomDescMax: z.int().min(20).max(1000),
     maxSpeakers: z.int().min(2).max(50),
+    maxRoomMembers: z.int().min(2).max(100_000),
     autoEndEmptyMins: z.int().min(1).max(120),
     autoSuspendReports: z.int().min(0).max(50),
     chatProfanityFilter: z.boolean(),

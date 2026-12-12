@@ -242,6 +242,7 @@ export interface Settings {
   roomDescMin: number;
   roomDescMax: number;
   maxSpeakers: number;
+  maxRoomMembers: number;
   autoEndEmptyMins: number;
   autoSuspendReports: number;
   chatProfanityFilter: boolean;
