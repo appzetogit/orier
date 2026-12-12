@@ -236,7 +236,9 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
       ['home', 'rooms'].forEach(k => qc.invalidateQueries({ queryKey: [k] }));
     // End first, then drop the audio: leaving the audio makes LiveKit report us gone, and if that reaches the
     // server first we're no longer the host and the room can't be ended
-    if (ending)
+    if (ending) {
+      // Close the room now (no 'This room has ended' for the one ending it); the audio goes once the server has ended it
+      useActiveRoom.setState({ id: null, title: '' });
       run(
         api.endRoom(id).finally(() => {
           exitRoom();
@@ -244,7 +246,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
         }),
         'Couldn’t end the room',
       );
-    else {
+    } else {
       exitRoom();
       api
         .leaveRoom(id)
