@@ -13,7 +13,8 @@ export type MicState = 'speaking' | 'on' | 'off';
 let room: Room | null = null;
 const audio = () => {
   if (!room) {
-    room = new Room();
+    // The phone already levels call audio; WebRTC's gain on top (+9 dB, compressed to -3 dBFS) made voices loud and cracked
+    room = new Room({ audioCaptureDefaults: { autoGainControl: false } });
     // Someone's voice starts playing: put back the call mode Android may have dropped while the room was quiet
     room.on(RoomEvent.TrackSubscribed, t => t.kind === Track.Kind.Audio && RoomAudio?.callMode());
   }
