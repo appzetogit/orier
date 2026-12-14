@@ -23,6 +23,15 @@ describe('admin auth', () => {
     expect((await a.call('GET', '/admin/auth/me')).statusCode).toBe(401);
   });
 
+  test('change password', async () => {
+    const a = await admin('Support');
+    expect((await a.call('POST', '/admin/auth/password', { current: 'nope', next: 'brand new password' })).statusCode).toBe(400);
+    expect((await a.call('POST', '/admin/auth/password', { current: a.password, next: 'brand new password' })).statusCode).toBe(204);
+    const login = (password: string) => app.inject({ method: 'POST', url: '/v1/admin/auth/login', payload: { email: a.email, password } });
+    expect((await login(a.password)).statusCode).toBe(401);
+    expect((await login('brand new password')).statusCode).toBe(200);
+  });
+
   test('roles: support can read but not moderate', async () => {
     const [s, m] = await Promise.all([admin('Support'), member()]);
     expect((await s.call('GET', '/admin/users')).statusCode).toBe(200);
@@ -115,9 +124,11 @@ describe('content + settings', () => {
     const terms = (await a.call('GET', '/admin/legal/terms')).json();
     const published = await a.call('POST', '/admin/legal/terms/publish', {
       note: 'Clarified refunds',
-      data: { title: terms.title, intro: terms.intro, effectiveDate: '1 Jan 2027', sections: terms.sections },
+      data: { title: terms.title, intro: terms.intro, effectiveDate: '1 Jan 1999', plainLanguage: ['Be kind'], sections: terms.sections },
     });
-    expect(published.json().version).toBe(terms.version + 1);
+    expect(published.json()).toMatchObject({ version: terms.version + 1, plainLanguage: ['Be kind'] });
+    // The server stamps the publish day, whatever the client sent
+    expect(published.json().effectiveDate).toMatch(/^\d{1,2} [A-Z][a-z]{2} 20\d\d$/);
     expect((await api(null, 'GET', '/config')).json().legal.terms).toBe(terms.version + 1);
 
     const before = (await a.call('GET', '/admin/taxonomy')).json().interests;

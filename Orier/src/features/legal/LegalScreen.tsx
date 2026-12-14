@@ -36,7 +36,7 @@ export const LegalScreen: React.FC<Props> = ({ navigation, route }) => {
   const colors = useThemeColors();
   const [tab, setTab] = useState<LegalTab>(route.params?.tab ?? 'terms');
   // The live, admin-published version of the document
-  const query = useQuery({ queryKey: ['legal', tab], queryFn: () => api.legal(tab), staleTime: 10 * 60_000 });
+  const query = useQuery({ queryKey: ['legal', tab], queryFn: () => api.legal(tab) }); // fresh on every open; content.changed refetches it live
   const doc = query.data;
 
   // Reading a document (once it has loaded) unlocks the consent checkbox
@@ -119,10 +119,11 @@ export const LegalScreen: React.FC<Props> = ({ navigation, route }) => {
           </Text>
 
           {/* Plain-language summary */}
+          {!!doc.plainLanguage?.length && (
           <View style={styles.plainCard}>
             <Text style={styles.plainTitle}>In plain language</Text>
-            {doc.plainLanguage.map(line => (
-              <View key={line} style={styles.bulletRow}>
+            {doc.plainLanguage.map((line, i) => (
+              <View key={i} style={styles.bulletRow}>
                 <View style={styles.bullet} />
                 <Text style={styles.bulletText}>{line}</Text>
               </View>
@@ -131,6 +132,7 @@ export const LegalScreen: React.FC<Props> = ({ navigation, route }) => {
               A quick guide, not a replacement for the full policy below.
             </Text>
           </View>
+          )}
 
           {/* Contents */}
           <View onLayout={e => (contentsY.current = e.nativeEvent.layout.y)}>

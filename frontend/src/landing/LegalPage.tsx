@@ -18,17 +18,35 @@ type LegalDoc = {
   related?: { text: string; label: string; tab: LegalTab };
 };
 
-/** Latest version published from the admin panel. */
+/** Latest version published from the admin panel; polled like the landing page, so a new version shows without a reload. */
 export default function LegalPage({ doc }: { doc: LegalTab }) {
   const [state, setState] = useState<{ doc: LegalTab; data: LegalDoc | null }>();
   useEffect(() => {
-    request<LegalDoc>(`/public/legal/${doc}`).then(data => setState({ doc, data }), () => setState({ doc, data: null }));
+    let last = '';
+    const load = () => {
+      if (document.hidden) return;
+      request<LegalDoc>(`/public/legal/${doc}`).then(
+        data => {
+          const json = JSON.stringify(data);
+          if (json !== last) setState({ doc, data });
+          last = json;
+        },
+        () => !last && setState({ doc, data: null }),
+      );
+    };
+    load();
+    const t = setInterval(load, 3000);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', load);
+    };
   }, [doc]);
   const d = state?.doc === doc ? state.data : undefined;
   useEffect(() => {
     if (d) document.title = `${d.title} · Orier`;
-    window.scrollTo(0, 0);
   }, [d]);
+  useEffect(() => window.scrollTo(0, 0), [doc]);
 
   return (
     <div className="lp">

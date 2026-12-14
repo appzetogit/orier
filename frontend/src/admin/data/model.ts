@@ -219,11 +219,12 @@ export interface LegalSection {
   paragraphs: string[];
   [k: string]: unknown;
 }
-/** Published document; extra fields (readTime, plainLanguage, related…) pass through untouched. */
+/** Published document; extra fields (readTime, related…) pass through untouched. effectiveDate is stamped by the server. */
 export interface LegalDoc {
   title: string;
   intro: string;
   effectiveDate: string;
+  plainLanguage?: string[];
   sections: LegalSection[];
   [k: string]: unknown;
 }

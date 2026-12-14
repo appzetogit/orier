@@ -16,7 +16,7 @@ export const HelpCenterScreen: React.FC = () => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const [open, setOpen] = useState<number | null>(null);
-  const help = useQuery({ queryKey: ['help'], queryFn: api.help, staleTime: 10 * 60_000 });
+  const help = useQuery({ queryKey: ['help'], queryFn: api.help }); // fresh on every open; content.changed refetches it live
   const faq = help.data?.faq?.items ?? [];
   const email = help.data?.footer?.email;
 

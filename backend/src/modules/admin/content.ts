@@ -7,6 +7,7 @@ import { getSettings, saveSettings, SettingsPatch } from '../../lib/settings.ts'
 import { ADMIN_KINDS, MAX_UPLOAD, saveImage, UploadUrl } from '../../lib/storage.ts';
 import { cards, IdParam, Paging, typed } from '../../lib/util.ts';
 import { invalidateConfig, landingSections, latestLegal } from '../content/routes.ts';
+import { contentChanged } from '../../lib/realtime.ts';
 import { audit } from './log.ts';
 
 const LANDING_SECTIONS = ['hero', 'topics', 'how', 'host', 'safety', 'faq', 'footer'] as const;
@@ -176,7 +177,7 @@ export default async function adminContent(fastify: FastifyInstance) {
           data: z.looseObject({
             title: z.string().trim().min(3).max(100),
             intro: z.string().max(2000),
-            effectiveDate: z.string().max(40),
+            plainLanguage: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
             sections: z.array(z.looseObject({ title: z.string().max(200), paragraphs: z.array(z.string().max(5000)).max(30) })).min(1).max(40),
           }),
         }),
@@ -186,11 +187,14 @@ export default async function adminContent(fastify: FastifyInstance) {
       const { doc } = req.params;
       const last = await C.legal.findOne({ doc }, { sort: { version: -1 }, projection: { version: 1 } });
       const version = ((last?.version as number) ?? 0) + 1;
+      // Effective from the day it's published (India time), e.g. "14 Dec 2026"
+      const effectiveDate = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
       // `${doc}:${version}` as _id: two owners publishing at once can't both get the same version
       await C.legal
-        .insertOne({ _id: `${doc}:${version}`, doc, version, data: req.body.data, note: req.body.note, publishedBy: req.admin.name, publishedAt: new Date() })
+        .insertOne({ _id: `${doc}:${version}`, doc, version, data: { ...req.body.data, effectiveDate }, note: req.body.note, publishedBy: req.admin.name, publishedAt: new Date() })
         .catch((e: { code?: number }) => Promise.reject(e.code === 11000 ? conflict('Someone just published, reload and try again') : e));
       invalidateConfig();
+      contentChanged('legal');
       await audit(req, 'legal.publish', 'legal', doc, `${req.body.data.title} v${version}`, req.body.note);
       return latestLegal(doc);
     },
@@ -216,6 +220,7 @@ export default async function adminContent(fastify: FastifyInstance) {
         { $set: { data: req.body, updatedBy: req.admin.name, updatedAt: new Date() } },
         { upsert: true },
       );
+      if (req.params.section === 'faq') contentChanged('help');
       await audit(req, 'landing.update', 'landing', req.params.section, req.params.section);
       return { ok: true };
     },

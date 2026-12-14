@@ -25,6 +25,8 @@ export function connectSocket() {
   });
   // A room opened or ended somewhere, or its headcount moved: refetch the live lists on screen (others are only marked stale)
   socket.on('rooms.changed', () => ['home', 'rooms'].forEach(k => queryClient.invalidateQueries({ queryKey: [k] })));
+  // Admin published terms/privacy ('legal') or edited the FAQ ('help')
+  socket.on('content.changed', (key: string) => queryClient.invalidateQueries({ queryKey: [key] }));
   return socket;
 }
 

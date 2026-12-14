@@ -22,7 +22,7 @@ function Editor({ doc, saved }: { doc: Doc; saved: LegalState }) {
   const setSection = (i: number, patch: Partial<LegalSection>) =>
     setD(x => ({ ...x, sections: x.sections.map((s, k) => (k === i ? { ...s, ...patch } : s)) }));
   const move = (i: number, by: number) => setD(x => { const s = [...x.sections]; [s[i], s[i + by]] = [s[i + by], s[i]]; return { ...x, sections: s }; });
-  const text = [d.title, d.intro, d.effectiveDate, ...d.sections.flatMap(s => [s.title, ...s.paragraphs])].join(' ');
+  const text = [d.title, d.intro, ...(d.plainLanguage ?? []), ...d.sections.flatMap(s => [s.title, ...s.paragraphs])].join(' ');
   const placeholders = [...new Set(text.match(/\[[^\][]{3,60}\]/g) ?? [])];
 
   return (
@@ -40,9 +40,11 @@ function Editor({ doc, saved }: { doc: Doc; saved: LegalState }) {
           <Stack>
             <Group grow>
               <TextInput label="Title" value={d.title} onChange={e => setD({ ...d, title: e.currentTarget.value })} />
-              <TextInput label="Effective date" value={d.effectiveDate} onChange={e => setD({ ...d, effectiveDate: e.currentTarget.value })} />
+              <TextInput label="Effective date" description="Set to the publish date automatically" value={d.effectiveDate} readOnly />
             </Group>
             <Textarea label="Intro" autosize minRows={2} value={d.intro} onChange={e => setD({ ...d, intro: e.currentTarget.value })} />
+            <Textarea label="In plain language" description="One point per line" autosize minRows={3} maxRows={10}
+              value={(d.plainLanguage ?? []).join('\n')} onChange={e => setD({ ...d, plainLanguage: e.currentTarget.value.split('\n') })} />
             {placeholders.length > 0 && (
               <Text size="xs" c="orange">{placeholders.length} bracketed placeholders still need legal sign-off, e.g. {placeholders.slice(0, 3).join(', ')}</Text>
             )}
@@ -71,7 +73,13 @@ function Editor({ doc, saved }: { doc: Doc; saved: LegalState }) {
             <ScrollArea h={520} p="md">
               <Title order={3}>{d.title}</Title>
               <Text size="sm" c="dimmed" mt={4}>{d.intro}</Text>
-              <Text size="xs" c="dimmed" mt="xs">Effective {d.effectiveDate}</Text>
+              <Text size="xs" c="dimmed" mt="xs">Effective {dirty ? new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : d.effectiveDate}</Text>
+              {!!d.plainLanguage?.some(p => p.trim()) && (
+                <Card withBorder mt="md" p="sm" radius="md">
+                  <Text size="sm" fw={700}>In plain language</Text>
+                  {d.plainLanguage.filter(p => p.trim()).map((p, k) => <Text key={k} size="sm" mt={4}>• {p}</Text>)}
+                </Card>
+              )}
               {d.sections.map((s, i) => (
                 <div key={i}>
                   <Title order={5} mt="lg" mb={4}>{i + 1}. {s.title}</Title>
@@ -91,7 +99,11 @@ function Editor({ doc, saved }: { doc: Doc; saved: LegalState }) {
             <Button variant="default" onClick={() => setConfirm(false)}>Cancel</Button>
             <Button disabled={note.trim().length < 3} loading={busy} onClick={async () => {
               setBusy(true);
-              const data = { ...d, sections: d.sections.map(s => ({ ...s, paragraphs: s.paragraphs.filter(p => p.trim()) })) };
+              const data = {
+                ...d,
+                plainLanguage: d.plainLanguage?.map(p => p.trim()).filter(Boolean),
+                sections: d.sections.map(s => ({ ...s, paragraphs: s.paragraphs.filter(p => p.trim()) })),
+              };
               if (await act(api(`/admin/legal/${doc}/publish`, { body: { note: note.trim(), data } }), `${d.title} v${saved.version + 1} published`)) { setConfirm(false); setNote(''); }
               setBusy(false);
             }}>Publish</Button>

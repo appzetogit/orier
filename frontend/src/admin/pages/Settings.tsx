@@ -32,7 +32,8 @@ function Account() {
       <Text size="sm" fw={600} mb="xs">Change password</Text>
       <SimpleGrid cols={{ base: 1, sm: 3 }} maw={900}>
         <PasswordInput label="Current password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.currentTarget.value)} />
-        <PasswordInput label="New password" placeholder="At least 10 characters" autoComplete="new-password" value={next} onChange={e => setNext(e.currentTarget.value)} />
+        <PasswordInput label="New password" placeholder="At least 10 characters" autoComplete="new-password" value={next} onChange={e => setNext(e.currentTarget.value)}
+          error={!!next && next.length < 10 && `At least 10 characters (${next.length}/10)`} />
         <PasswordInput label="Confirm new password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.currentTarget.value)} error={mismatch && 'Passwords don’t match'} />
       </SimpleGrid>
       <Button mt="md" w="fit-content" loading={busy} disabled={!current || next.length < 10 || next !== confirm} onClick={submit}>Update password</Button>
@@ -53,7 +54,7 @@ function AppSettings({ saved }: { saved: S }) {
   const set = (patch: Partial<S>) => setD(x => ({ ...x, ...patch }));
   const changed = (Object.keys(d) as (keyof S)[]).filter(k => d[k] !== saved[k]);
   const saveBtn = (
-    <Button leftSection={<IconDeviceFloppy size={16} />} loading={busy} disabled={!changed.length || !owner || !/^\d+\.\d+\.\d+$/.test(d.minAppVersion)}
+    <Button leftSection={<IconDeviceFloppy size={16} />} loading={busy} disabled={!changed.length || !owner}
       onClick={async () => {
         setBusy(true);
         await act(api('/admin/settings', { method: 'PATCH', body: Object.fromEntries(changed.map(k => [k, d[k]])) }), 'Settings saved');
@@ -79,9 +80,6 @@ function AppSettings({ saved }: { saved: S }) {
             <Stack maw={560}>
               {d.maintenance && <Alert color="red" icon={<IconAlertTriangle />} title="Maintenance mode">Members see a maintenance screen and can’t join rooms.</Alert>}
               <Switch size="md" label="Maintenance mode" description="Blocks the app for every member" checked={d.maintenance} onChange={e => set({ maintenance: e.currentTarget.checked })} color="red" />
-              <Switch size="md" label="New signups open" description="Off: new phone numbers can’t create an account" checked={d.signupsOpen} onChange={e => set({ signupsOpen: e.currentTarget.checked })} />
-              <TextInput label="Minimum app version" description="Older apps are asked to update (format 1.2.3)" value={d.minAppVersion}
-                error={!/^\d+\.\d+\.\d+$/.test(d.minAppVersion) && 'Use the format 1.2.3'} onChange={e => set({ minAppVersion: e.currentTarget.value.trim() })} />
             </Stack>
           </Card>
         </Tabs.Panel>

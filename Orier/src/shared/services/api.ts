@@ -111,7 +111,7 @@ export interface LegalDoc {
   intro: string;
   readTime: string;
   effectiveDate: string;
-  plainLanguage: string[];
+  plainLanguage?: string[];
   sections: LegalSection[];
   related: { text: string; label: string; tab: 'terms' | 'privacy' };
   version: number;
