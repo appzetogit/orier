@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DeviceEventEmitter,
   NativeModules,
@@ -21,14 +21,17 @@ const SILENT_ERRORS = [6 /* SPEECH_TIMEOUT */, 7 /* NO_MATCH */];
  */
 export const useVoiceSearch = (onText: (text: string) => void) => {
   const [listening, setListening] = useState(false);
+  // Callers pass a new function every render: keep the latest without re-subscribing, since unsubscribing stops the mic
+  const text = useRef(onText);
+  text.current = onText;
 
   useEffect(() => {
     const subs = [
       DeviceEventEmitter.addListener('onSpeechPartial', (t: string) =>
-        onText(t),
+        text.current(t),
       ),
       DeviceEventEmitter.addListener('onSpeechResult', (t: string) => {
-        if (t) onText(t);
+        if (t) text.current(t);
         setListening(false);
       }),
       DeviceEventEmitter.addListener('onSpeechError', (msg: string) => {
@@ -53,7 +56,7 @@ export const useVoiceSearch = (onText: (text: string) => void) => {
       subs.forEach(s => s.remove());
       Voice?.stopListening();
     };
-  }, [onText]);
+  }, []);
 
   const stop = useCallback(() => {
     Voice?.stopListening();
@@ -79,10 +82,10 @@ export const useVoiceSearch = (onText: (text: string) => void) => {
         result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
       );
     }
-    onText('');
+    text.current('');
     setListening(true);
     Voice.startListening();
-  }, [onText]);
+  }, []);
 
   return { listening, start, stop, toggle: listening ? stop : start };
 };
