@@ -1,5 +1,6 @@
 import FastImage from '@components/FastImage';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -32,6 +33,7 @@ import { QueryState } from '@components/QueryState';
 import { showError } from '@components/DialogHost';
 import { timeOfDay } from '@utils/format';
 import { useAuthStore } from '../auth/authStore';
+import { useUiStore } from '@shared/store/uiStore';
 
 type Props = NativeStackScreenProps<ChatStackParamList, 'ChatDetail'>;
 type Pages = InfiniteData<Page<Message>, string | undefined>;
@@ -48,6 +50,15 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const picker = usePhotoPicker('Send photo', 'back');
   const [viewer, setViewer] = useState<string | null>(null);
+
+  // Full-screen conversation: no tab bar while it's on screen (back on blur, e.g. switching tabs)
+  const setTabBarHidden = useUiStore(st => st.setTabBarHidden);
+  useFocusEffect(
+    useCallback(() => {
+      setTabBarHidden(true);
+      return () => setTabBarHidden(false);
+    }, [setTabBarHidden]),
+  );
 
   const conv = useQuery({
     queryKey: ['conversation', id],
@@ -158,7 +169,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       .catch(e => showError(e));
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {/* Header card */}
       <View style={styles.header}>
         <Pressable
