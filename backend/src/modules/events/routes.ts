@@ -3,7 +3,7 @@ import type { Document, Filter } from 'mongodb';
 import { z } from 'zod';
 import { C, uuid7 } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
-import { forbidden, notFound } from '../../lib/errors.ts';
+import { conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
 import { contentChanged } from '../../lib/realtime.ts';
 import { removeUpload, UploadUrl } from '../../lib/storage.ts';
@@ -109,14 +109,17 @@ export default async function events(fastify: FastifyInstance) {
 
   // Super users schedule their own events; startDueEvents opens the room at each start time
   app.post('/events', { schema: { body: NewEvent } }, async req => {
-    const { title, description, cadence, weekday } = req.body;
+    const { title, description, cadence, time } = req.body;
+    const weekday = cadence === 'weekly' ? req.body.weekday : null;
     if (!(await C.users.countDocuments({ _id: req.user.id, superUser: true }, { limit: 1 }))) throw forbidden('Only super users can host events');
     await assertRoomText(title, description);
+    // The reply to a create can get lost on a flaky network and the host taps Create again: don't make it twice
+    if (await C.events.countDocuments({ hostId: req.user.id, title, cadence, time, weekday }, { limit: 1 }))
+      throw conflict('You already have this event, check Home');
     await limit(`event:${req.user.id}`, 10, 86400, 'You can create 10 events a day');
     const _id = uuid7();
     await C.events.insertOne({
-      _id, ...req.body, weekday: cadence === 'weekly' ? weekday : null, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0,
-      createdAt: new Date(),
+      _id, ...req.body, weekday, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0, createdAt: new Date(),
     });
     contentChanged('home');
     return { id: _id };

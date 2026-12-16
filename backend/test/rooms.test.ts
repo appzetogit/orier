@@ -125,6 +125,7 @@ test('super user events: admin grants the role, the member schedules one, its ro
   expect((await api(host.token, 'POST', '/events', { ...EVENT, cadence: 'weekly' })).statusCode).toBe(400); // weekly needs a day
   const created = await api(host.token, 'POST', '/events', EVENT);
   expect(created.statusCode).toBe(200);
+  expect((await api(host.token, 'POST', '/events', EVENT)).statusCode).toBe(409); // a retry after a lost reply makes no twin
   const eventId: string = created.json().id;
   const onHome = async () => (await api(fan.token, 'GET', '/home')).json().events.find((e: Ev) => e.id === eventId);
   expect(await onHome()).toMatchObject({ cadence: 'daily', time: hhmm, host: { id: host.id } });

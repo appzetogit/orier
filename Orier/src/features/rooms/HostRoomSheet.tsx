@@ -8,7 +8,7 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   ScrollView,
-  Image,
+  ActivityIndicator,
   Platform,
   ToastAndroid,
 } from 'react-native';
@@ -16,6 +16,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Button } from '@components/Button';
+import FastImage from '@components/FastImage';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useConfig } from '@hooks/useConfig';
@@ -46,6 +47,7 @@ const COPY = {
   },
 };
 const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Mon first
+const COVER = { w: 96, h: 128 }; // 3:4, like the Home event card
 const hhmm = (d: Date) =>
   `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -73,7 +75,11 @@ export const HostRoomSheet: React.FC<Props> = ({
   const [interest, setInterest] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null); // HH:mm, India time
   const [weekday, setWeekday] = useState(() => new Date().getDay());
-  const [cover, setCover] = useState<string | null>(null); // local file, uploaded on create
+  // Uploaded as soon as it's picked (like profile photos), so Create doesn't wait on it
+  // ponytail: a cover picked and then abandoned stays on disk; clean up unreferenced event uploads if it ever matters
+  const [cover, setCover] = useState(''); // server URL
+  const [uploading, setUploading] = useState(false);
+  const [coverDrawn, setCoverDrawn] = useState(''); // the cover URL once its image has loaded
   const [iosTime, setIosTime] = useState(false);
   const [creating, setCreating] = useState(false);
   const picker = usePhotoPicker('Cover image', 'back');
@@ -86,17 +92,29 @@ export const HostRoomSheet: React.FC<Props> = ({
 
   const titleLen = title.trim().length;
   const descLen = description.trim().length;
-  const valid = titleLen >= TITLE.min && descLen >= DESCRIPTION.min && (!event || !!time);
+  const valid = titleLen >= TITLE.min && descLen >= DESCRIPTION.min && (!event || (!!time && !uploading));
 
   const close = () => {
     setTitle('');
     setDescription('');
     setInterest(null);
     setTime(null);
-    setCover(null);
+    setCover('');
     setIosTime(false);
     onClose();
   };
+
+  const pickCover = () =>
+    picker.open(async uri => {
+      setUploading(true);
+      try {
+        setCover(await api.upload(uri, 'event'));
+      } catch (e) {
+        showError(e, 'Couldn’t upload the cover');
+      } finally {
+        setUploading(false);
+      }
+    });
 
   const timeValue = () => {
     const [h, m] = (time ?? '18:00').split(':').map(Number);
@@ -122,11 +140,10 @@ export const HostRoomSheet: React.FC<Props> = ({
         onCreate(room);
         return;
       }
-      const imageUrl = cover ? await api.upload(cover, 'event') : '';
       await api.createEvent({
         title: title.trim(),
         description: description.trim(),
-        imageUrl,
+        imageUrl: cover,
         cadence: kind,
         time: time!,
         weekday: kind === 'weekly' ? weekday : null,
@@ -178,7 +195,7 @@ export const HostRoomSheet: React.FC<Props> = ({
               label="Title"
               value={title}
               onChangeText={setTitle}
-              placeholder="Title of the room"
+              placeholder={event ? 'Title of the event' : 'Title of the room'}
               rule={TITLE}
               length={titleLen}
             />
@@ -244,12 +261,22 @@ export const HostRoomSheet: React.FC<Props> = ({
                   <Text style={styles.label}>Cover image</Text>
                   <Pressable
                     style={[styles.cover, !cover && styles.coverEmpty]}
-                    onPress={() => picker.open(uri => setCover(uri))}
+                    onPress={pickCover}
+                    disabled={uploading}
                     accessibilityRole="button"
                     accessibilityLabel={cover ? 'Change cover image' : 'Add cover image'}
                   >
-                    {cover ? (
-                      <Image source={{ uri: cover }} style={styles.coverImage} />
+                    {uploading ? (
+                      <ActivityIndicator color={colors.primary} />
+                    ) : cover ? (
+                      // On Android an image that finishes loading after it mounts inside this sheet never
+                      // repaints; once loaded it's mounted again and draws straight from the image cache
+                      <FastImage
+                        key={coverDrawn === cover ? 'drawn' : 'loading'}
+                        source={{ uri: cover }}
+                        style={styles.coverImage}
+                        onLoad={() => setCoverDrawn(cover)}
+                      />
                     ) : (
                       <>
                         <Icon name="image-outline" size={26} color={colors.primary} />
@@ -451,11 +478,12 @@ const getStyles = (colors: typeof lightColors) =>
     },
     pickerText: { fontSize: 15, color: colors.text },
     placeholder: { fontSize: 15, color: colors.textMuted },
+    // Grey while the cover loads; the photo rounds its own corners
     cover: {
-      width: 96,
-      height: 128,
+      width: COVER.w,
+      height: COVER.h,
       borderRadius: 14,
-      overflow: 'hidden',
+      backgroundColor: colors.chipBg,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -465,7 +493,7 @@ const getStyles = (colors: typeof lightColors) =>
       borderColor: colors.primary,
       backgroundColor: colors.primaryLight,
     },
-    coverImage: { width: '100%', height: '100%' },
+    coverImage: { width: COVER.w, height: COVER.h, borderRadius: 14 },
     coverText: {
       marginTop: 6,
       fontSize: 12,
