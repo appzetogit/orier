@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { API_URL, getAccessToken, refreshSession } from './apiClient';
 import { queryClient } from './queryClient';
+import { api } from './api';
+import { useAuthStore } from '../../features/auth/authStore';
 
 // Server → app push only (all actions go over REST). One socket per signed-in app.
 let socket: Socket | null = null;
@@ -17,10 +19,16 @@ export function connectSocket() {
   socket.on('connect_error', async err => {
     if (err.message === 'unauthorized' && (await refreshSession().catch(() => null))) socket?.connect();
   });
+  // An admin changed this account (verified badge, super user role)
+  const refreshMe = () => api.me().then(useAuthStore.getState().setMe, () => {});
+  socket.on('me.changed', refreshMe);
   // Pushes sent while we were offline / in the background are lost: refetch what's on screen
   let reconnect = false;
   socket.on('connect', () => {
-    if (reconnect) queryClient.invalidateQueries();
+    if (reconnect) {
+      queryClient.invalidateQueries();
+      refreshMe();
+    }
     reconnect = true;
   });
   // A room opened or ended somewhere, or its headcount moved: refetch the live lists on screen (others are only marked stale)

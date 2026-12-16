@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { OrierHeader } from '@components/OrierHeader';
 import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
-import { showError } from '@components/DialogHost';
+import { confirmDialog, showError } from '@components/DialogHost';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../auth/authStore';
@@ -341,11 +341,12 @@ const EventCard: React.FC<{ event: OrierEvent }> = ({ event }) => {
   const navigation = useHomeNavigation();
   const qc = useQueryClient();
 
+  const mine = useAuthStore(s => s.id) === event.host?.id;
   const [busy, setBusy] = React.useState(false);
-  const toggleRsvp = async () => {
+  const run = async (call: () => Promise<unknown>) => {
     setBusy(true);
     try {
-      await api.rsvp(event.id, !event.rsvpd);
+      await call();
       await qc.invalidateQueries({ queryKey: ['home'] }); // keep the spinner until the new state is in
     } catch (e) {
       showError(e);
@@ -353,6 +354,16 @@ const EventCard: React.FC<{ event: OrierEvent }> = ({ event }) => {
       setBusy(false);
     }
   };
+  const toggleRsvp = () => run(() => api.rsvp(event.id, !event.rsvpd));
+  // The host cancels their own event (for everyone, with its reminders)
+  const remove = async () =>
+    (await confirmDialog({
+      title: 'Delete this event?',
+      message: `“${event.title}” stops for everyone and its reminders are removed.`,
+      icon: 'calendar-remove-outline',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })) && run(() => api.deleteEvent(event.id));
 
   return (
     <View style={[styles.card, styles.eventCard]}>
@@ -387,6 +398,16 @@ const EventCard: React.FC<{ event: OrierEvent }> = ({ event }) => {
               left={<MCIcon name="waveform" size={18} color="#FFFFFF" />}
               style={styles.joinLg}
               textStyle={styles.joinLgText}
+            />
+          ) : mine ? (
+            <Button
+              title="Delete"
+              size="sm"
+              variant="outline"
+              onPress={remove}
+              isLoading={busy}
+              left={<Icon name="trash-outline" size={16} color={lightColors.primary} />}
+              style={styles.joinLg}
             />
           ) : (
             <Button

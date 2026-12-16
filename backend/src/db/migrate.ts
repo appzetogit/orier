@@ -2,13 +2,21 @@ import type { IndexDescription } from 'mongodb';
 import { C, mongo } from '../lib/db.ts';
 
 const INDEXES: [keyof typeof C, IndexDescription[]][] = [
-  ['users', [{ key: { phone: 1 }, unique: true }, { key: { onboardingStep: 1, status: 1, _id: -1 } }, { key: { location: 1 } }]],
+  [
+    'users',
+    [
+      { key: { phone: 1 }, unique: true },
+      { key: { onboardingStep: 1, status: 1, _id: -1 } },
+      { key: { location: 1 } },
+      { key: { superUser: 1 }, partialFilterExpression: { superUser: true } }, // Home's event hosts
+    ],
+  ],
   ['sessions', [{ key: { refreshHash: 1 }, unique: true }, { key: { prevHash: 1 } }, { key: { userId: 1, revokedAt: 1 } }, { key: { pushToken: 1 } }]],
   ['connections', [{ key: { userId: 1, status: 1 } }, { key: { otherId: 1, status: 1 } }]],
   ['liveAlerts', [{ key: { targetId: 1 } }]],
   ['blocks', [{ key: { blockerId: 1 } }, { key: { blockedId: 1 } }]],
   ['eventRsvps', [{ key: { eventId: 1 } }, { key: { userId: 1 } }]],
-  ['rooms', [{ key: { status: 1, listeners: -1 } }, { key: { hostId: 1, _id: -1 } }]],
+  ['rooms', [{ key: { status: 1, listeners: -1 } }, { key: { hostId: 1, _id: -1 } }, { key: { eventId: 1 } }]],
   ['participants', [{ key: { roomId: 1, leftAt: 1, role: 1 } }, { key: { userId: 1, leftAt: 1 } }]],
   ['roomMessages', [{ key: { roomId: 1, _id: -1 } }]],
   ['roomMessageLikes', [{ key: { messageId: 1, userId: 1 } }]],

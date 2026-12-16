@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { api, member } from './helpers.ts';
-import { C, uuid7 } from '../src/lib/db.ts';
+import { admin, api, member } from './helpers.ts';
+import { C } from '../src/lib/db.ts';
 import { startDueEvents } from '../src/modules/events/routes.ts';
 
 const ROOM = { title: 'Scaling a D2C brand in Tier 2', description: 'War stories from founders who did it on a budget', interest: 'startup' };
@@ -112,15 +112,24 @@ describe('rooms', () => {
   });
 });
 
-test('event room opens empty; the host joins as host; nobody joining lets it auto-end', async () => {
-  const host = await member('Event Host');
+test('super user events: admin grants the role, the member schedules one, its room opens empty and the host joins as host', async () => {
+  const [host, fan, owner] = await Promise.all([member('Event Host'), member('Event Fan'), admin()]);
   // Daily at the current India minute, so it is due right now
   const hhmm = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(11, 16);
-  const eventId = uuid7();
-  await C.events.insertOne({
-    _id: eventId, title: 'Morning founders circle', description: 'Daily open mic for founders', imageUrl: '', cadence: 'daily', time: hhmm,
-    weekday: null, date: null, active: true, hostId: host.id, roomId: null, rsvps: 0, createdAt: new Date(),
-  });
+  const EVENT = { title: 'Morning founders circle', description: 'Daily open mic for founders and builders', cadence: 'daily', time: hhmm };
+  type Ev = { id: string };
+
+  expect((await api(host.token, 'POST', '/events', EVENT)).statusCode).toBe(403); // members can't
+  expect((await owner.call('POST', '/admin/users/actions', { ids: [host.id], action: 'super' })).statusCode).toBe(200);
+  expect((await api(host.token, 'GET', '/me')).json().superUser).toBe(true);
+  expect((await api(host.token, 'POST', '/events', { ...EVENT, cadence: 'weekly' })).statusCode).toBe(400); // weekly needs a day
+  const created = await api(host.token, 'POST', '/events', EVENT);
+  expect(created.statusCode).toBe(200);
+  const eventId: string = created.json().id;
+  const onHome = async () => (await api(fan.token, 'GET', '/home')).json().events.find((e: Ev) => e.id === eventId);
+  expect(await onHome()).toMatchObject({ cadence: 'daily', time: hhmm, host: { id: host.id } });
+  expect((await api(fan.token, 'PUT', `/events/${eventId}/rsvp`)).statusCode).toBe(200);
+
   await startDueEvents();
   const { roomId } = (await C.events.findOne({ _id: eventId }))!;
   const r = await C.rooms.findOne({ _id: roomId });
@@ -139,6 +148,18 @@ test('event room opens empty; the host joins as host; nobody joining lets it aut
   } finally {
     await saveSettings({ maxRoomMembers: 1000 });
   }
+
+  // The admin sees who hosts it and how it's doing
+  const row = (await owner.call('GET', '/admin/events')).json().find((e: Ev) => e.id === eventId);
+  expect(row).toMatchObject({ cadence: 'daily', host: { id: host.id }, hostCanRun: true, rsvps: 1, sessions: 1, totalJoins: 2 });
+
+  // Losing the role takes the event off Home; only its host can delete it, and its RSVPs go with it
+  await owner.call('POST', '/admin/users/actions', { ids: [host.id], action: 'unsuper' });
+  expect(await onHome()).toBeUndefined();
+  expect((await api(fan.token, 'DELETE', `/events/${eventId}`)).statusCode).toBe(404);
+  expect((await api(host.token, 'DELETE', `/events/${eventId}`)).statusCode).toBe(200);
+  expect(await C.events.countDocuments({ _id: eventId })).toBe(0);
+  expect(await C.eventRsvps.countDocuments({ eventId })).toBe(0);
 });
 
 test('room capacity: last seat race, full room, double tap', async () => {

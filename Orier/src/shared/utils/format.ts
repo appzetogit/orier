@@ -3,7 +3,7 @@ export const formatCount = (n: number) =>
   n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${+(n / 1000).toFixed(1)}K` : String(n);
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "01/03/2023" -> "Mar 2023"; '' -> "Present" */
 export const formatMonth = (dmy: string) => {
@@ -12,7 +12,7 @@ export const formatMonth = (dmy: string) => {
 };
 
 /** "16:00" -> "04:00 PM" */
-const clock = (hhmm: string) => {
+export const clock = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number) as [number, number];
   return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };

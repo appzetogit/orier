@@ -6,12 +6,12 @@ import {
 } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import {
-  IconArrowLeft, IconBan, IconBell, IconBrandInstagram, IconBrandLinkedin, IconBriefcase, IconCheck, IconDots, IconEye, IconEyeOff, IconLink,
+  IconArrowLeft, IconBan, IconBell, IconBrandInstagram, IconBrandLinkedin, IconBriefcase, IconCheck, IconCrown, IconDots, IconEye, IconEyeOff, IconLink,
   IconMapPin, IconMicrophone2, IconPencil, IconPhotoOff, IconRosetteDiscountCheck, IconTrash, IconUserCheck, IconUserPause, IconWorld,
 } from '@tabler/icons-react';
 import { act, api, useApi } from '../data/api.ts';
 import { ONBOARDING_STEPS, REPORT_REASONS, STEP_LABEL, type ReportRef, type UserDetail as Detail } from '../data/model.ts';
-import { ago, compact, displayName, dur, Empty, Loading, maskPhone, ms, openSanction, PageHeader, ReportBadge, stamp, StatusBadge, StepBadge, UserAvatar } from '../ui';
+import { ago, compact, confirmAction, displayName, dur, Empty, Loading, maskPhone, ms, openSanction, PageHeader, ReportBadge, stamp, StatusBadge, StepBadge, UserAvatar } from '../ui';
 import { ban, deleteUser, EditUserModal, reinstate } from './Users';
 
 function NotifyForm({ onSend }: { onSend: (title: string, body: string) => void }) {
@@ -71,6 +71,7 @@ export default function UserDetail() {
               <Group gap="xs" mt="xs">
                 <StatusBadge status={user.status} />
                 <StepBadge step={user.step} />
+                {user.superUser && <Badge color="grape" variant="light" leftSection={<IconCrown size={12} />}>Super user</Badge>}
                 {user.online ? <Badge color="teal" variant="light">Online</Badge> : <Badge color="gray" variant="light">Seen {ago(user.lastActiveAt)}</Badge>}
               </Group>
               <Group gap="lg" mt="sm" c="dimmed">
@@ -91,6 +92,20 @@ export default function UserDetail() {
               onClick={() => userAction(user.id, user.verified ? 'unverify' : 'verify', {}, user.verified ? 'Verified badge removed' : 'Member verified')}>
               {user.verified ? 'Verified' : 'Verify'}
             </Button>
+            <Tooltip label={user.superUser ? 'Can host daily and weekly events · click to remove' : 'Let them host daily and weekly events from the app'}>
+              <Button variant={user.superUser ? 'filled' : 'light'} color="grape" leftSection={<IconCrown size={16} />}
+                onClick={() => user.superUser
+                  ? confirmAction({
+                    title: `Remove ${name} as super user?`,
+                    body: 'They can’t create events anymore, and their events leave the app until they are a super user again.',
+                    label: 'Remove super user',
+                    danger: true,
+                    onConfirm: () => userAction(user.id, 'unsuper', {}, 'No longer a super user'),
+                  })
+                  : userAction(user.id, 'super', {}, `${name} is now a super user`)}>
+                {user.superUser ? 'Super user' : 'Make super user'}
+              </Button>
+            </Tooltip>
             <Button variant="default" leftSection={<IconBell size={16} />} disabled={user.status !== 'active'}
               onClick={() => modals.open({
                 title: <Text component="span" fw={700}>Notify {name}</Text>,

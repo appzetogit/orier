@@ -10,7 +10,7 @@ import { inAudio, removeFromAudio, setCanPublish, webhook } from '../../lib/live
 import { toAdmins, toRoom, toUser } from '../../lib/realtime.ts';
 import { activity, audit } from '../admin/log.ts';
 import { sanction } from '../users/service.ts';
-import { createRoom, emitMember, endRoom, joinRoom, leaveRoom, liveRooms, memberId, requireHost, roleIn, roomDetail } from './service.ts';
+import { assertRoomText, createRoom, emitMember, endRoom, joinRoom, leaveRoom, liveRooms, memberId, requireHost, roleIn, roomDetail } from './service.ts';
 
 const RoomUser = z.object({ id: z.uuid(), userId: z.uuid() });
 const MessageParam = z.object({ id: z.uuid(), mid: z.uuid() });
@@ -58,10 +58,7 @@ export default async function rooms(fastify: FastifyInstance) {
     { schema: { body: z.object({ title: z.string().trim(), description: z.string().trim(), interest: z.string().max(40).nullish() }) } },
     async req => {
       const { title, description, interest = null } = req.body;
-      const s = await getSettings();
-      if (title.length < s.roomTitleMin || title.length > s.roomTitleMax) throw badRequest(`Title must be ${s.roomTitleMin}–${s.roomTitleMax} characters`);
-      if (description.length < s.roomDescMin || description.length > s.roomDescMax)
-        throw badRequest(`Description must be ${s.roomDescMin}–${s.roomDescMax} characters`);
+      await assertRoomText(title, description);
       if (interest && !(await C.taxonomy.findOne({ kind: 'interest', id: interest }))) throw badRequest('Unknown topic');
       if (await C.rooms.findOne({ hostId: req.user.id, status: 'live' }, { projection: { _id: 1 } })) throw conflict('End your live room before starting another');
       await limit(`room:${req.user.id}`, 5, 3600, 'You can start 5 rooms an hour');

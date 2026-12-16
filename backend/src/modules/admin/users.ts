@@ -6,7 +6,7 @@ import { C, contains, out } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
 import { notFound } from '../../lib/errors.ts';
 import { requireAdmin } from '../../lib/auth.ts';
-import { onlineIds } from '../../lib/realtime.ts';
+import { contentChanged, onlineIds, toUser } from '../../lib/realtime.ts';
 import { removeUpload } from '../../lib/storage.ts';
 import { IdParam, Paging, typed } from '../../lib/util.ts';
 import { deleteAccount, sanction } from '../users/service.ts';
@@ -29,7 +29,7 @@ type U = Document & { _id: string };
 /** The admin table's user row. */
 const row = (u: U) => ({
   id: u._id, name: u.fullName, phone: u.phone, avatar: u.avatarUrl, gender: u.gender, dob: u.dob, position: u.position, company: u.company,
-  location: u.location, experienceYears: u.experienceYears, verified: u.verified, status: u.status, statusReason: u.statusReason,
+  location: u.location, experienceYears: u.experienceYears, verified: u.verified, superUser: !!u.superUser, status: u.status, statusReason: u.statusReason,
   suspendedUntil: u.suspendedUntil, step: u.onboardingStep, joinedAt: u.createdAt, lastActiveAt: u.lastActiveAt, connectionsCount: u.connectionsCount,
 });
 const SORT = { joined: '_id', name: 'fullName', lastActive: 'lastActiveAt' } as const;
@@ -177,7 +177,7 @@ export default async function adminUsers(fastify: FastifyInstance) {
       schema: {
         body: z.object({
           ids: z.array(z.uuid()).min(1).max(100),
-          action: z.enum(['verify', 'unverify', 'suspend', 'ban', 'reinstate']),
+          action: z.enum(['verify', 'unverify', 'super', 'unsuper', 'suspend', 'ban', 'reinstate']),
           days: z.int().min(1).max(365).optional(),
           reason: z.string().trim().max(300).optional(),
         }),
@@ -185,8 +185,12 @@ export default async function adminUsers(fastify: FastifyInstance) {
     },
     async req => {
       const { ids, action, days = 7, reason = '' } = req.body;
-      if (action === 'verify' || action === 'unverify') await C.users.updateMany({ _id: { $in: ids } }, { $set: { verified: action === 'verify' } });
-      else
+      const flags: Partial<Record<typeof action, object>> = { verify: { verified: true }, unverify: { verified: false }, super: { superUser: true }, unsuper: { superUser: false } };
+      const flag = flags[action];
+      if (flag) {
+        await C.users.updateMany({ _id: { $in: ids } }, { $set: flag });
+        for (const id of ids) toUser(id, 'me.changed', null); // open apps refetch /me: the badge, the event options on "+"
+      } else
         await sanction(
           ids,
           action === 'reinstate'
@@ -195,6 +199,8 @@ export default async function adminUsers(fastify: FastifyInstance) {
               ? { status: 'suspended', statusReason: reason || null, suspendedUntil: new Date(Date.now() + days * 864e5) }
               : { status: 'banned', statusReason: reason || null, suspendedUntil: null },
         );
+      // Only super users in good standing run events: Home changes when one of theirs appears or goes
+      if (await C.events.countDocuments({ hostId: { $in: ids } }, { limit: 1 })) contentChanged('home');
       const names = await C.users.find({ _id: { $in: ids } }, { projection: { fullName: 1 } }).toArray();
       for (const u of names) await audit(req, `user.${action}`, 'user', u._id, u.fullName, action === 'suspend' ? `${days}d · ${reason}` : reason || undefined);
       return { ok: true };

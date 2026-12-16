@@ -1,6 +1,6 @@
 import type { Document, Filter, FindOptions } from 'mongodb';
 import { C, out, uuid7 } from '../../lib/db.ts';
-import { AppError, forbidden, notFound } from '../../lib/errors.ts';
+import { AppError, badRequest, forbidden, notFound } from '../../lib/errors.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { cards, CARD, toCard, today } from '../../lib/util.ts';
 import { closeAudio, joinToken, livekitUrl, setCanPublish } from '../../lib/livekit.ts';
@@ -219,6 +219,14 @@ export async function roomDetail(roomId: string, meId: string) {
     startedAt: room.startedAt, endedAt: room.endedAt, whatsappLink: room.whatsappLink, listeners: room.listeners, eventId: room.eventId,
     host: card(room.hostId), reported: !!reported, me: me ?? null, stage, audience,
   };
+}
+
+/** Room and event titles and descriptions follow the length limits the admin sets. */
+export async function assertRoomText(title: string, description: string) {
+  const s = await getSettings();
+  if (title.length < s.roomTitleMin || title.length > s.roomTitleMax) throw badRequest(`Title must be ${s.roomTitleMin}–${s.roomTitleMax} characters`);
+  if (description.length < s.roomDescMin || description.length > s.roomDescMax)
+    throw badRequest(`Description must be ${s.roomDescMin}–${s.roomDescMax} characters`);
 }
 
 /** Used by POST /rooms and by networking events going live. */

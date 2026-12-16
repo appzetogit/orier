@@ -8,24 +8,10 @@ import { ADMIN_KINDS, MAX_UPLOAD, saveImage, UploadUrl } from '../../lib/storage
 import { cards, IdParam, Paging, typed } from '../../lib/util.ts';
 import { invalidateConfig, landingSections, latestLegal } from '../content/routes.ts';
 import { contentChanged } from '../../lib/realtime.ts';
+import { EVENT_HOST, nextOccurrence, removeEvents, type Schedule } from '../events/routes.ts';
 import { audit } from './log.ts';
 
 const LANDING_SECTIONS = ['hero', 'topics', 'how', 'host', 'safety', 'faq', 'footer'] as const;
-
-const Event = z
-  .object({
-    title: z.string().trim().min(3).max(60),
-    description: z.string().trim().min(10).max(120),
-    imageUrl: z.union([z.literal(''), UploadUrl]).default(''),
-    cadence: z.enum(['daily', 'weekly', 'once']),
-    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-    weekday: z.int().min(0).max(6).nullable().default(null),
-    date: z.iso.date().nullable().default(null),
-    active: z.boolean().default(true),
-    hostId: z.uuid().nullable().default(null),
-  })
-  .refine(e => e.cadence !== 'weekly' || e.weekday !== null, { message: 'Pick a weekday', path: ['weekday'] })
-  .refine(e => e.cadence !== 'once' || e.date !== null, { message: 'Pick a date', path: ['date'] });
 
 export const Audience = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all') }),
@@ -49,30 +35,41 @@ export default async function adminContent(fastify: FastifyInstance) {
   const staff = requireAdmin('Owner', 'Moderator');
   const owner = requireAdmin('Owner');
 
-  // --- networking events ---------------------------------------------------------------------------
+  // --- networking events (super users create them in the app; admins watch and moderate) ------------
   app.get('/admin/events', { onRequest: any }, async () => {
-    const rows = await C.events.find({}, { sort: { _id: 1 } }).toArray();
-    const host = await cards(rows.map(e => e.hostId));
-    return rows.map(({ createdAt, ...e }) => ({ ...out(e), host: e.hostId ? host(e.hostId) : null }));
+    const rows = await C.events.find({}, { sort: { _id: -1 } }).toArray();
+    const hostIds = rows.map(e => e.hostId);
+    const [host, running, held] = await Promise.all([
+      cards(hostIds),
+      C.users.distinct('_id', { _id: { $in: hostIds }, ...EVENT_HOST }),
+      C.rooms
+        .aggregate<{ _id: string; sessions: number; peak: number; joins: number; last: Date }>([
+          { $match: { eventId: { $in: rows.map(e => e._id) } } },
+          { $group: { _id: '$eventId', sessions: { $sum: 1 }, peak: { $max: '$peakListeners' }, joins: { $sum: '$totalJoins' }, last: { $max: '$startedAt' } } },
+        ])
+        .toArray(),
+    ]);
+    const stats = new Map(held.map(s => [s._id, s]));
+    return rows.map(e => {
+      const s = stats.get(e._id);
+      const next = nextOccurrence(e as unknown as Schedule);
+      return {
+        ...out(e), host: e.hostId ? host(e.hostId) : null, hostCanRun: running.includes(e.hostId), nextAt: next && new Date(next),
+        sessions: s?.sessions ?? 0, peakListeners: s?.peak ?? 0, totalJoins: s?.joins ?? 0, lastSessionAt: s?.last ?? null,
+      };
+    });
   });
 
-  app.post('/admin/events', { onRequest: staff, schema: { body: Event } }, async req => {
-    const _id = uuid7();
-    await C.events.insertOne({ _id, ...req.body, roomId: null, rsvps: 0, createdAt: new Date() });
-    await audit(req, 'event.create', 'event', _id, req.body.title);
-    return { id: _id };
-  });
-  app.put('/admin/events/:id', { onRequest: staff, schema: { params: IdParam, body: Event } }, async req => {
-    const r = await C.events.updateOne({ _id: req.params.id }, { $set: req.body });
-    if (!r.matchedCount) throw notFound('Event not found');
-    await audit(req, 'event.update', 'event', req.params.id, req.body.title);
-    return { id: req.params.id };
+  app.patch('/admin/events/:id', { onRequest: staff, schema: { params: IdParam, body: z.object({ active: z.boolean() }) } }, async req => {
+    const e = await C.events.findOneAndUpdate({ _id: req.params.id }, { $set: req.body }, { projection: { title: 1 } });
+    if (!e) throw notFound('Event not found');
+    contentChanged('home');
+    await audit(req, req.body.active ? 'event.show' : 'event.hide', 'event', req.params.id, e.title);
+    return { ok: true };
   });
   app.delete('/admin/events/:id', { onRequest: staff, schema: { params: IdParam } }, async req => {
-    const e = await C.events.findOneAndDelete({ _id: req.params.id }, { projection: { title: 1 } });
+    const [e] = await removeEvents({ _id: req.params.id });
     if (!e) throw notFound('Event not found');
-    await C.eventRsvps.deleteMany({ eventId: req.params.id });
-    await C.rooms.updateMany({ eventId: req.params.id }, { $set: { eventId: null } });
     await audit(req, 'event.delete', 'event', req.params.id, e.title);
     return { ok: true };
   });

@@ -47,10 +47,12 @@ export interface Me {
   photos: string[];
   experiences: Experience[];
   verified: boolean;
+  /** Admin-granted: may schedule daily and weekly events. */
+  superUser: boolean;
   onboardingStep: OnboardingStep;
   connectionsCount: number;
 }
-export type MePatch = Partial<Omit<Me, 'id' | 'phone' | 'verified' | 'onboardingStep' | 'connectionsCount'>> & {
+export type MePatch = Partial<Omit<Me, 'id' | 'phone' | 'verified' | 'superUser' | 'onboardingStep' | 'connectionsCount'>> & {
   step?: 'work' | 'photo' | 'terms';
 };
 
@@ -133,6 +135,7 @@ export interface OrierEvent {
   nextAt: string | null;
   host: Card | null;
 }
+export type NewEvent = Pick<OrierEvent, 'title' | 'description' | 'imageUrl' | 'time' | 'weekday'> & { cadence: 'daily' | 'weekly' };
 
 export interface LiveRoom {
   id: string;
@@ -260,7 +263,7 @@ export const api = {
   clearPushToken: () => del('/me/push-token'),
   /** Local file → server URL. The server re-encodes it, so any picked photo works. */
   /** `crop`: "x,y,w,h" fractions of the upright photo to keep (see AvatarCropper). */
-  upload: (uri: string, kind: 'avatar' | 'photo' | 'chat', crop?: string) => {
+  upload: (uri: string, kind: 'avatar' | 'photo' | 'chat' | 'event', crop?: string) => {
     const form = new FormData();
     form.append('file', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
     return apiClient
@@ -292,6 +295,9 @@ export const api = {
 
   // events
   rsvp: (id: string, on: boolean) => (on ? put : del)<{ rsvpd: boolean }>(`/events/${id}/rsvp`),
+  /** Super users only. `time` is HH:mm India time; weekly events need `weekday` (0 = Sunday). */
+  createEvent: (body: NewEvent) => post<{ id: string }>('/events', body),
+  deleteEvent: (id: string) => del(`/events/${id}`),
 
   // rooms
   liveRooms: (interest?: string) => get<LiveRoom[]>('/rooms/live', interest ? { interest } : undefined),

@@ -7,7 +7,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { HomeScreen } from '../features/home/HomeScreen';
-import { HostRoomSheet } from '../features/rooms/HostRoomSheet';
+import { HostRoomSheet, type HostKind } from '../features/rooms/HostRoomSheet';
+import { OptionSheet } from '@components/OptionSheet';
+import { useAuthStore } from '../features/auth/authStore';
 import { ExploreScreen } from '../features/explore/ExploreScreen';
 import { RoomScreen } from '../features/rooms/RoomScreen';
 import { RoomDetailsScreen } from '../features/rooms/RoomDetailsScreen';
@@ -102,11 +104,20 @@ const tabIcon =
       />
     );
 
-// Center "+" opens the Host a Room sheet over the current tab (never switches tabs)
+// Center "+" opens the Host a Room sheet over the current tab (never switches tabs).
+// Super users first choose: a room now, or a daily / weekly event.
 const CreateButton: React.FC = () => {
   const colors = useThemeColors();
   const navigation = useNavigation<any>();
+  const superUser = useAuthStore(s => s.superUser);
+  const [choosing, setChoosing] = useState(false);
+  // Kind outlives `open`, so the sheet keeps its heading while it slides away
+  const [kind, setKind] = useState<HostKind>('room');
   const [open, setOpen] = useState(false);
+  const host = (k: HostKind) => {
+    setKind(k);
+    setOpen(true);
+  };
 
   // Creator already joined as host; room opens inside the Home tab so the tab bar stays visible
   const openHostedRoom = (joined: JoinedRoom) =>
@@ -114,14 +125,17 @@ const CreateButton: React.FC = () => {
       screen: 'Home',
       params: { screen: 'Room', params: { id: joined.room.id, joined } },
     });
+  // A new event shows on Home
+  const openHome = () =>
+    navigation.navigate('MainTabs', { screen: 'Home', params: { screen: 'HomeMain' } });
 
   return (
     <>
       <Pressable
-        onPress={() => setOpen(true)}
+        onPress={() => (superUser ? setChoosing(true) : host('room'))}
         style={styles.createWrap}
         accessibilityRole="button"
-        accessibilityLabel="Host a room"
+        accessibilityLabel={superUser ? 'Host a room or event' : 'Host a room'}
       >
         <View
           style={[
@@ -132,10 +146,22 @@ const CreateButton: React.FC = () => {
           <Icon name="add" size={34} color="#FFFFFF" />
         </View>
       </Pressable>
+      <OptionSheet
+        visible={choosing}
+        title="What do you want to host?"
+        options={[
+          { icon: 'mic-outline', label: 'Host', hint: 'Start a live room now', onPress: () => host('room') },
+          { icon: 'repeat-outline', label: 'Daily event', hint: 'Every day at the same time', onPress: () => host('daily') },
+          { icon: 'calendar-outline', label: 'Weekly event', hint: 'Once a week on the day you pick', onPress: () => host('weekly') },
+        ]}
+        onClose={() => setChoosing(false)}
+      />
       <HostRoomSheet
         visible={open}
+        kind={kind}
         onClose={() => setOpen(false)}
         onCreate={openHostedRoom}
+        onEventCreated={openHome}
       />
     </>
   );

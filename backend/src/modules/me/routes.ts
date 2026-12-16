@@ -62,12 +62,13 @@ const experienceYears = (xs: Experience[]) =>
 
 const ME = Object.fromEntries(
   ('phone fullName gender dob position company location avatarUrl bio about website linkedin instagram extraLinks photos experiences ' +
-    'verified onboardingStep connectionsCount termsVersion privacyVersion consentAt createdAt').split(' ').map(k => [k, 1]),
+    'verified superUser onboardingStep connectionsCount termsVersion privacyVersion consentAt createdAt').split(' ').map(k => [k, 1]),
 );
 
 export async function meById(id: string) {
   const me = await C.users.findOne({ _id: id }, { projection: ME });
   if (!me) throw notFound();
+  me.superUser = !!me.superUser; // accounts from before the role have no field
   return out(me);
 }
 

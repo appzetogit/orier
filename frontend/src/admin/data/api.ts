@@ -44,7 +44,7 @@ export async function act(p: Promise<unknown>, ok?: string) {
 }
 
 /** Uploads an image, returns its URL (the server only accepts its own upload URLs in events/interests). */
-export async function upload(file: File, kind: 'event' | 'landing' | 'interest' | 'broadcast') {
+export async function upload(file: File, kind: 'landing' | 'interest' | 'broadcast') {
   const form = new FormData();
   form.append('file', file);
   try {

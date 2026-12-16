@@ -6,7 +6,7 @@ import {
   ImagePickerResponse,
   CameraOptions,
 } from 'react-native-image-picker';
-import { PhotoSourceSheet } from '../../features/auth/components/PhotoSourceSheet';
+import { OptionSheet } from '@components/OptionSheet';
 import { AvatarCropper } from '@components/AvatarCropper';
 import { infoDialog, permissionDialog } from '@components/DialogHost';
 
@@ -63,16 +63,26 @@ export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' 
 
   const sheet = (
     <>
-    <PhotoSourceSheet
+    <OptionSheet
       visible={visible}
       title={title}
-      onCamera={async () =>
-        (await cameraAllowed()) &&
-        handle(await launchCamera({ ...OPTIONS, cameraType: camera }))
-      }
-      onGallery={async () =>
-        handle(await launchImageLibrary({ ...OPTIONS, selectionLimit: 1 }))
-      }
+      options={[
+        {
+          icon: 'camera-outline',
+          label: 'Take photo',
+          hint: 'Use your camera',
+          onPress: async () =>
+            (await cameraAllowed()) &&
+            handle(await launchCamera({ ...OPTIONS, cameraType: camera })),
+        },
+        {
+          icon: 'images-outline',
+          label: 'Choose from gallery',
+          hint: 'Pick an existing photo',
+          onPress: async () =>
+            handle(await launchImageLibrary({ ...OPTIONS, selectionLimit: 1 })),
+        },
+      ]}
       onClose={() => setVisible(false)}
     />
     {circle && (

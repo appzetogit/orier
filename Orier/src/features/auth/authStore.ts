@@ -31,6 +31,8 @@ export interface Profile {
 interface AuthState extends Profile {
   id: string;
   verified: boolean;
+  /** Admin-granted: the "+" button also offers daily and weekly events. */
+  superUser: boolean;
   connectionsCount: number;
   onboardingStep: OnboardingStep | null;
   isOnboarded: boolean;
@@ -59,7 +61,7 @@ const emptyProfile: Profile = {
   photos: [],
   experiences: [],
 };
-const emptyAccount = { id: '', verified: false, connectionsCount: 0, onboardingStep: null, isOnboarded: false };
+const emptyAccount = { id: '', verified: false, superUser: false, connectionsCount: 0, onboardingStep: null, isOnboarded: false };
 
 /** "1995-04-12" → "12/04/1995" */
 const isoToDob = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '');
@@ -90,6 +92,7 @@ export const useAuthStore = create<AuthState>()(
           photos: me.photos,
           experiences: me.experiences,
           verified: me.verified,
+          superUser: !!me.superUser,
           connectionsCount: me.connectionsCount,
           onboardingStep: me.onboardingStep,
           isOnboarded: me.onboardingStep === 'done',

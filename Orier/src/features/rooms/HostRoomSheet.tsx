@@ -8,35 +8,76 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   ScrollView,
+  Image,
+  Platform,
+  ToastAndroid,
 } from 'react-native';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Button } from '@components/Button';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useConfig } from '@hooks/useConfig';
+import { usePhotoPicker } from '@hooks/usePhotoPicker';
 import { api, type JoinedRoom } from '@services/api';
-import { showError } from '@components/DialogHost';
+import { queryClient } from '@services/queryClient';
+import { infoDialog, showError } from '@components/DialogHost';
+import { clock, DAYS } from '@utils/format';
 
+/** A room now, or (super users) an event that opens its room every day / every week. */
+export type HostKind = 'room' | 'daily' | 'weekly';
+
+const COPY = {
+  room: {
+    heading: 'Host a Room',
+    sub: 'Start a conversation, invite people and build your audience.',
+    cta: 'Create a room',
+  },
+  daily: {
+    heading: 'Daily Event',
+    sub: 'Happens every day at the same time. Your room opens by itself and everyone who tapped Remind me gets a notification.',
+    cta: 'Create daily event',
+  },
+  weekly: {
+    heading: 'Weekly Event',
+    sub: 'Happens once a week on the day you pick. Your room opens by itself and everyone who tapped Remind me gets a notification.',
+    cta: 'Create weekly event',
+  },
+};
+const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Mon first
+const hhmm = (d: Date) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 interface Props {
   visible: boolean;
+  kind?: HostKind;
   onClose: () => void;
   /** The room is live on the server and the host has already joined it. */
   onCreate: (room: JoinedRoom) => void;
+  onEventCreated?: () => void;
 }
 
 export const HostRoomSheet: React.FC<Props> = ({
   visible,
+  kind = 'room',
   onClose,
   onCreate,
+  onEventCreated,
 }) => {
   const styles = useStyles(getStyles);
+  const colors = useThemeColors();
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [interest, setInterest] = useState<string | null>(null);
+  const [time, setTime] = useState<string | null>(null); // HH:mm, India time
+  const [weekday, setWeekday] = useState(() => new Date().getDay());
+  const [cover, setCover] = useState<string | null>(null); // local file, uploaded on create
+  const [iosTime, setIosTime] = useState(false);
   const [creating, setCreating] = useState(false);
+  const picker = usePhotoPicker('Cover image', 'back');
+  const event = kind !== 'room';
   // Limits and topics are set by the admin
   const config = useConfig();
   const s = config.data?.settings;
@@ -45,23 +86,59 @@ export const HostRoomSheet: React.FC<Props> = ({
 
   const titleLen = title.trim().length;
   const descLen = description.trim().length;
-  const valid = titleLen >= TITLE.min && descLen >= DESCRIPTION.min;
+  const valid = titleLen >= TITLE.min && descLen >= DESCRIPTION.min && (!event || !!time);
 
   const close = () => {
     setTitle('');
     setDescription('');
     setInterest(null);
+    setTime(null);
+    setCover(null);
+    setIosTime(false);
     onClose();
   };
+
+  const timeValue = () => {
+    const [h, m] = (time ?? '18:00').split(':').map(Number);
+    const d = new Date();
+    d.setHours(h!, m!, 0, 0);
+    return d;
+  };
+  const pickTime = () =>
+    Platform.OS === 'android'
+      ? DateTimePickerAndroid.open({
+          value: timeValue(),
+          mode: 'time',
+          onChange: (e, d) => e.type === 'set' && d && setTime(hhmm(d)),
+        })
+      : setIosTime(o => !o);
 
   const create = async () => {
     setCreating(true);
     try {
-      const room = await api.createRoom({ title: title.trim(), description: description.trim(), interest });
+      if (!event) {
+        const room = await api.createRoom({ title: title.trim(), description: description.trim(), interest });
+        close();
+        onCreate(room);
+        return;
+      }
+      const imageUrl = cover ? await api.upload(cover, 'event') : '';
+      await api.createEvent({
+        title: title.trim(),
+        description: description.trim(),
+        imageUrl,
+        cadence: kind,
+        time: time!,
+        weekday: kind === 'weekly' ? weekday : null,
+      });
       close();
-      onCreate(room);
+      queryClient.invalidateQueries({ queryKey: ['home'] });
+      onEventCreated?.();
+      Platform.OS === 'android'
+        ? ToastAndroid.show(`${COPY[kind].heading} created`, ToastAndroid.SHORT)
+        : infoDialog({ title: `${COPY[kind].heading} created` });
     } catch (e) {
-      showError(e, 'Couldn’t start the room');
+      showError(e, event ? 'Couldn’t create the event' : 'Couldn’t start the room');
     } finally {
       setCreating(false);
     }
@@ -93,10 +170,8 @@ export const HostRoomSheet: React.FC<Props> = ({
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.heading}>Host a Room</Text>
-            <Text style={styles.sub}>
-              Start a conversation, invite people and build your audience.
-            </Text>
+            <Text style={styles.heading}>{COPY[kind].heading}</Text>
+            <Text style={styles.sub}>{COPY[kind].sub}</Text>
             <View style={styles.divider} />
 
             <Field
@@ -117,7 +192,80 @@ export const HostRoomSheet: React.FC<Props> = ({
               multiline
             />
 
-            {!!config.data?.interests.length && (
+            {event && (
+              <>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Starts at</Text>
+                  <Pressable
+                    style={[styles.input, styles.picker]}
+                    onPress={pickTime}
+                    accessibilityRole="button"
+                    accessibilityLabel={time ? `Starts at ${clock(time)}` : 'Select start time'}
+                  >
+                    <Text style={time ? styles.pickerText : styles.placeholder}>
+                      {time ? clock(time) : 'Select time'}
+                    </Text>
+                    <Icon name="time-outline" size={20} color={colors.textSecondary} />
+                  </Pressable>
+                  <Text style={[styles.helper, styles.hint]}>India time (IST)</Text>
+                  {iosTime && (
+                    <DateTimePicker
+                      value={timeValue()}
+                      mode="time"
+                      display="spinner"
+                      onChange={(_, d) => d && setTime(hhmm(d))}
+                    />
+                  )}
+                </View>
+
+                {kind === 'weekly' && (
+                  <View style={styles.field}>
+                    <Text style={styles.label}>Day</Text>
+                    <View style={styles.topics}>
+                      {WEEK.map(d => {
+                        const on = d === weekday;
+                        return (
+                          <Pressable
+                            key={d}
+                            onPress={() => setWeekday(d)}
+                            style={[styles.topic, on && styles.topicOn]}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: on }}
+                          >
+                            <Text style={[styles.topicText, on && styles.topicTextOn]}>{DAYS[d]}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>Cover image</Text>
+                  <Pressable
+                    style={[styles.cover, !cover && styles.coverEmpty]}
+                    onPress={() => picker.open(uri => setCover(uri))}
+                    accessibilityRole="button"
+                    accessibilityLabel={cover ? 'Change cover image' : 'Add cover image'}
+                  >
+                    {cover ? (
+                      <Image source={{ uri: cover }} style={styles.coverImage} />
+                    ) : (
+                      <>
+                        <Icon name="image-outline" size={26} color={colors.primary} />
+                        <Text style={styles.coverText}>Add cover</Text>
+                      </>
+                    )}
+                  </Pressable>
+                  <Text style={[styles.helper, styles.hint]}>
+                    {cover ? 'Tap to change · shown on Home' : 'Optional · shown on Home'}
+                  </Text>
+                </View>
+                {picker.sheet}
+              </>
+            )}
+
+            {!event && !!config.data?.interests.length && (
               <View style={styles.field}>
                 <Text style={styles.label}>Topic</Text>
                 <View style={styles.topics}>
@@ -142,7 +290,7 @@ export const HostRoomSheet: React.FC<Props> = ({
             )}
 
             <Button
-              title="Create a room"
+              title={COPY[kind].cta}
               disabled={!valid || creating}
               isLoading={creating}
               onPress={create}
@@ -293,6 +441,37 @@ const getStyles = (colors: typeof lightColors) =>
     helperError: { color: colors.error },
     helperOk: { color: colors.success },
     counter: { fontSize: 11, color: colors.textSecondary },
+    hint: { marginTop: 6, color: colors.textSecondary },
+
+    // Event: start time and cover (same 3:4 shape as the Home event card)
+    picker: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    pickerText: { fontSize: 15, color: colors.text },
+    placeholder: { fontSize: 15, color: colors.textMuted },
+    cover: {
+      width: 96,
+      height: 128,
+      borderRadius: 14,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    coverEmpty: {
+      borderWidth: 1.2,
+      borderStyle: 'dashed',
+      borderColor: colors.primary,
+      backgroundColor: colors.primaryLight,
+    },
+    coverImage: { width: '100%', height: '100%' },
+    coverText: {
+      marginTop: 6,
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.primary,
+    },
 
     cta: { marginTop: 6, height: 50 },
     ctaText: { fontSize: 15, fontWeight: '600' },

@@ -66,6 +66,8 @@ export interface User extends Card {
   company: string;
   location: string;
   experienceYears: number;
+  /** May schedule daily and weekly events in the app. */
+  superUser: boolean;
   status: UserStatus;
   statusReason: string | null;
   suspendedUntil: Time | null;
@@ -190,6 +192,15 @@ export interface NetworkEvent {
   roomId: string | null;
   hostId: string | null;
   host: Card | null;
+  /** The host is an active super user, so the event shows in the app and its room opens. */
+  hostCanRun: boolean;
+  nextAt: Time | null;
+  createdAt: Time;
+  // Across the rooms it has held
+  sessions: number;
+  totalJoins: number;
+  peakListeners: number;
+  lastSessionAt: Time | null;
 }
 
 export type Audience = { kind: 'all' } | { kind: 'location' | 'user'; value: string };

@@ -5,7 +5,7 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
-import { IconBan, IconDownload, IconPencil, IconSearch, IconTrash, IconUserCheck, IconX } from '@tabler/icons-react';
+import { IconBan, IconCrown, IconDownload, IconPencil, IconSearch, IconTrash, IconUserCheck, IconX } from '@tabler/icons-react';
 import { API } from '../../shared/api.ts';
 import { act, api, useApi, useSession } from '../data/api.ts';
 import { EXPERIENCE, type AppConfig, type Page, type User, type UserDetail } from '../data/model.ts';
@@ -125,7 +125,15 @@ export default function Users() {
         onRowClick={({ record }) => navigate(`/admin/users/${record.id}`)}
         noRecordsText={list.error?.message ?? 'No users match these filters'}
         columns={[
-          { accessor: 'name', title: 'Member', sortable: true, width: 280, render: u => <UserCell user={{ ...u, role: u.position ? `${u.position} · ${u.company}` : u.company }} link={false} /> },
+          {
+            accessor: 'name', title: 'Member', sortable: true, width: 280,
+            render: u => (
+              <Group gap={6} wrap="nowrap">
+                <UserCell user={{ ...u, role: u.position ? `${u.position} · ${u.company}` : u.company }} link={false} />
+                {u.superUser && <Tooltip label="Super user · hosts events"><IconCrown size={15} color="var(--mantine-color-grape-6)" style={{ flexShrink: 0 }} /></Tooltip>}
+              </Group>
+            ),
+          },
           { accessor: 'phone', title: 'Phone', render: u => <Text size="sm" className="tnum" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{u.phone}</Text> },
           { accessor: 'location' },
           { accessor: 'status', width: 130, render: u => (u.status === 'active' ? <Text size="sm" c="dimmed">Active</Text> : <StatusBadge status={u.status} />) },
@@ -167,9 +175,10 @@ export default function Users() {
 }
 
 const FIELDS = ['fullName', 'position', 'company', 'location', 'bio', 'about'] as const;
-type Form = Record<(typeof FIELDS)[number], string> & { verified: boolean };
+type Form = Record<(typeof FIELDS)[number], string> & { verified: boolean; superUser: boolean };
 const toForm = (u: UserDetail): Form => ({
   fullName: u.name, position: u.position, company: u.company, location: u.location, bio: u.bio, about: u.about, verified: u.verified,
+  superUser: u.superUser,
 });
 
 /** Edits what the admin API allows: name, work, location, bio/about, verified badge, profile photo removal. */
@@ -190,7 +199,8 @@ export function EditUserModal({ id, onClose }: { id: string | null; onClose: () 
     setBusy(true);
     const ok =
       (!Object.keys(patch).length || (await act(api(`/admin/users/${user.id}`, { method: 'PATCH', body: patch })))) &&
-      (form.verified === user.verified || (await act(api('/admin/users/actions', { body: { ids: [user.id], action: form.verified ? 'verify' : 'unverify' } }))));
+      (form.verified === user.verified || (await act(api('/admin/users/actions', { body: { ids: [user.id], action: form.verified ? 'verify' : 'unverify' } })))) &&
+      (form.superUser === user.superUser || (await act(api('/admin/users/actions', { body: { ids: [user.id], action: form.superUser ? 'super' : 'unsuper' } }))));
     setBusy(false);
     if (ok) onClose();
   };
@@ -215,6 +225,8 @@ export function EditUserModal({ id, onClose }: { id: string | null; onClose: () 
           <Textarea label="Bio" autosize minRows={2} maxLength={3000} {...txt('bio')} />
           <Textarea label="About" autosize minRows={3} maxLength={3000} {...txt('about')} />
           <Switch label="Verified badge" checked={form.verified} onChange={e => set('verified', e.currentTarget.checked)} />
+          <Switch label="Super user" description="Can create daily and weekly events from the app’s + button" color="grape"
+            checked={form.superUser} onChange={e => set('superUser', e.currentTarget.checked)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>
             <Button onClick={save} loading={busy} disabled={form.fullName.trim().length < 2}>Save changes</Button>

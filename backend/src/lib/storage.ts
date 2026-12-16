@@ -8,8 +8,8 @@ import { badRequest } from './errors.ts';
 
 const SIZES = { avatar: 800, photo: 1600, chat: 1600, event: 1200, landing: 1600, interest: 256, broadcast: 1200 };
 export type UploadKind = keyof typeof SIZES;
-export const APP_KINDS = ['avatar', 'photo', 'chat'] as const;
-export const ADMIN_KINDS = ['event', 'landing', 'interest', 'broadcast'] as const;
+export const APP_KINDS = ['avatar', 'photo', 'chat', 'event'] as const;
+export const ADMIN_KINDS = ['landing', 'interest', 'broadcast'] as const;
 export const MAX_UPLOAD = 5 * 1024 * 1024;
 
 /** Part of the upright (EXIF-rotated) image to keep, as fractions of its width and height: "x,y,w,h". */

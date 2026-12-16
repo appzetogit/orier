@@ -35,8 +35,8 @@ export function roomsChanged() {
   }, 3000);
   roomsTimer.unref();
 }
-/** Admin published legal text or edited the FAQ: open apps refetch it (their 'legal' / 'help' queries). */
-export const contentChanged = (key: 'legal' | 'help') => io?.emit('content.changed', key);
+/** Admin published legal text or edited the FAQ, or the events on Home changed: open apps refetch that query ('legal' / 'help' / 'home'). */
+export const contentChanged = (key: 'legal' | 'help' | 'home') => io?.emit('content.changed', key);
 export const disconnectSession = (sessionId: string) => io?.in(`s:${sessionId}`).disconnectSockets(true);
 export const leaveRoomChannel = (userId: string, roomId: string) => io?.in(`u:${userId}`).socketsLeave(`r:${roomId}`);
 

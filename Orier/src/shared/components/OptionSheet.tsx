@@ -5,42 +5,32 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 
+export interface SheetOption {
+  icon: string; // Ionicons name
+  label: string;
+  hint: string;
+  onPress: () => void;
+}
+
 interface Props {
   visible: boolean;
   title: string;
-  onCamera: () => void;
-  onGallery: () => void;
+  options: SheetOption[];
   onClose: () => void;
 }
 
-const OPTIONS = [
-  {
-    key: 'camera',
-    icon: 'camera-outline',
-    label: 'Take photo',
-    hint: 'Use your camera',
-  },
-  {
-    key: 'gallery',
-    icon: 'images-outline',
-    label: 'Choose from gallery',
-    hint: 'Pick an existing photo',
-  },
-] as const;
-
-/** Bottom sheet: camera or gallery. */
-export const PhotoSourceSheet: React.FC<Props> = ({
+/** Bottom sheet with a short list of choices (camera or gallery, what to host). */
+export const OptionSheet: React.FC<Props> = ({
   visible,
   title,
-  onCamera,
-  onGallery,
+  options,
   onClose,
 }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
 
-  // Native pickers can't open while the Modal is still animating out, so close first.
+  // Native pickers and other sheets can't open while this Modal is still animating out, so close first.
   // ponytail: fixed delay matches the slide animation; switch to onDismiss if it ever flickers
   const choose = (action: () => void) => {
     onClose();
@@ -67,14 +57,14 @@ export const PhotoSourceSheet: React.FC<Props> = ({
         <View style={styles.handle} />
         <Text style={styles.title}>{title}</Text>
 
-        {OPTIONS.map(o => (
+        {options.map(o => (
           <Pressable
-            key={o.key}
+            key={o.label}
             style={({ pressed }) => [
               styles.option,
               pressed && styles.optionPressed,
             ]}
-            onPress={() => choose(o.key === 'camera' ? onCamera : onGallery)}
+            onPress={() => choose(o.onPress)}
             accessibilityRole="button"
             accessibilityLabel={o.label}
           >

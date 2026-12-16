@@ -1,14 +1,18 @@
 import type { FastifyInstance } from 'fastify';
-import { C } from '../../lib/db.ts';
+import type { Document, Filter } from 'mongodb';
+import { z } from 'zod';
+import { C, uuid7 } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
-import { notFound } from '../../lib/errors.ts';
+import { forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
-import { cards, IdParam, typed } from '../../lib/util.ts';
-import { createRoom } from '../rooms/service.ts';
+import { contentChanged } from '../../lib/realtime.ts';
+import { removeUpload, UploadUrl } from '../../lib/storage.ts';
+import { cards, IdParam, limit, typed } from '../../lib/util.ts';
+import { assertRoomText, createRoom } from '../rooms/service.ts';
 import { notify } from '../notifications/service.ts';
 
 const IST = 5.5 * 3600_000;
-type Schedule = { cadence: string; time: string; weekday: number | null; date: string | null };
+export type Schedule = { cadence: string; time: string; weekday: number | null; date: string | null };
 
 /** First start time (epoch ms) at or after `from`. Event times are India wall-clock. */
 export function nextOccurrence(e: Schedule, from = Date.now()) {
@@ -25,8 +29,14 @@ export function nextOccurrence(e: Schedule, from = Date.now()) {
   return null;
 }
 
+/** Who may run events: super users (granted by an admin) whose account is in good standing. */
+export const EVENT_HOST = { superUser: true, status: 'active' };
+
 export async function upcomingEvents(me: string) {
-  const rows = await C.events.find({ active: true }, { sort: { time: 1 } }).toArray();
+  // Losing the super user role (or a suspension) takes a host's events off Home, and getting it back restores them.
+  // ponytail: reads every super user id per call; fine while they are a hand-picked few hundred
+  const hosts = await C.users.distinct('_id', EVENT_HOST);
+  const rows = await C.events.find({ active: true, hostId: { $in: hosts } }, { sort: { time: 1 } }).toArray();
   const [host, rsvpd] = await Promise.all([
     cards(rows.map(e => e.hostId)),
     C.eventRsvps.distinct('eventId', { userId: me, eventId: { $in: rows.map(e => e._id) } }),
@@ -40,11 +50,26 @@ export async function upcomingEvents(me: string) {
     .filter(e => e.live || e.nextAt);
 }
 
+/** Deletes events with their RSVPs and cover images. Rooms they already held stay in history, unlinked. */
+export async function removeEvents(filter: Filter<Document & { _id: string }>) {
+  const rows = await C.events.find(filter, { projection: { title: 1, imageUrl: 1 } }).toArray();
+  const ids = rows.map(e => e._id);
+  if (!ids.length) return rows;
+  await Promise.all([
+    C.events.deleteMany({ _id: { $in: ids } }),
+    C.eventRsvps.deleteMany({ eventId: { $in: ids } }),
+    C.rooms.updateMany({ eventId: { $in: ids } }, { $set: { eventId: null } }),
+    ...rows.map(e => removeUpload(e.imageUrl)),
+  ]);
+  contentChanged('home');
+  return rows;
+}
+
 /** Job: open the room for every event whose start time just arrived (once per occurrence, even across nodes). */
 export async function startDueEvents(now = Date.now()) {
   const due = await C.events.find({ active: true, roomId: null, hostId: { $ne: null } }).toArray();
   const hosts = await C.users
-    .find({ _id: { $in: due.map(e => e.hostId) }, status: 'active', onboardingStep: 'done' }, { projection: { fullName: 1 } })
+    .find({ _id: { $in: due.map(e => e.hostId) }, ...EVENT_HOST, onboardingStep: 'done' }, { projection: { fullName: 1 } })
     .toArray();
   const hostName = new Map(hosts.map(h => [h._id, h.fullName as string]));
   for (const e of due) {
@@ -55,8 +80,9 @@ export async function startDueEvents(now = Date.now()) {
     if ((await redis.set(`evstart:${e._id}:${t}`, '1', 'EX', 7200, 'NX')) !== 'OK') continue;
     const room = await createRoom({ id: e.hostId, fullName: name }, { title: e.title, description: e.description, interest: null, eventId: e._id });
     await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id } });
+    // The host too: their room is open and waiting for them
     const going = await C.eventRsvps.distinct('userId', { eventId: e._id });
-    await notify(going, 'event', {
+    await notify([...new Set([e.hostId as string, ...going])], 'event', {
       entityId: room.id,
       data: { title: e.title, eventId: e._id },
       push: { title: `${e.title} is live`, body: 'Your event just started, tap to join' },
@@ -64,11 +90,43 @@ export async function startDueEvents(now = Date.now()) {
   }
 }
 
+const NewEvent = z
+  .object({
+    title: z.string().trim(),
+    description: z.string().trim(),
+    imageUrl: z.union([z.literal(''), UploadUrl]).default(''),
+    cadence: z.enum(['daily', 'weekly']),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Pick a start time'), // India time
+    weekday: z.int().min(0).max(6).nullable().default(null),
+  })
+  .refine(e => e.cadence !== 'weekly' || e.weekday !== null, { message: 'Pick a day', path: ['weekday'] });
+
 export default async function events(fastify: FastifyInstance) {
   const app = typed(fastify);
   app.addHook('onRequest', requireMember);
 
   app.get('/events', req => upcomingEvents(req.user.id));
+
+  // Super users schedule their own events; startDueEvents opens the room at each start time
+  app.post('/events', { schema: { body: NewEvent } }, async req => {
+    const { title, description, cadence, weekday } = req.body;
+    if (!(await C.users.countDocuments({ _id: req.user.id, superUser: true }, { limit: 1 }))) throw forbidden('Only super users can host events');
+    await assertRoomText(title, description);
+    await limit(`event:${req.user.id}`, 10, 86400, 'You can create 10 events a day');
+    const _id = uuid7();
+    await C.events.insertOne({
+      _id, ...req.body, weekday: cadence === 'weekly' ? weekday : null, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0,
+      createdAt: new Date(),
+    });
+    contentChanged('home');
+    return { id: _id };
+  });
+
+  // Hosts cancel their own events (also after losing the super user role)
+  app.delete('/events/:id', { schema: { params: IdParam } }, async req => {
+    if (!(await removeEvents({ _id: req.params.id, hostId: req.user.id })).length) throw notFound('Event not found');
+    return { ok: true };
+  });
 
   app.put('/events/:id/rsvp', { schema: { params: IdParam } }, async req => {
     if (!(await C.events.findOne({ _id: req.params.id, active: true }, { projection: { _id: 1 } }))) throw notFound('Event not found');
