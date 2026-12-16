@@ -20,7 +20,8 @@ const LOGO = require('../../../assets/reactanglelogo.png');
 
 /** True while the system keyboard is visible (Next jumps up under the content per design). */
 export const useKeyboardOpen = () => {
-  const [open, setOpen] = useState(false);
+  // The keyboard can already be up on mount (phone → OTP keeps it open), and no keyboardDidShow follows
+  const [open, setOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
     const hide = Keyboard.addListener('keyboardDidHide', () => setOpen(false));

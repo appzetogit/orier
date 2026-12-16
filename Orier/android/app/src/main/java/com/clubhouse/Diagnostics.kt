@@ -30,10 +30,19 @@ private const val MAX_FONT_SCALE = 1.2f
 
 /** This context with the system font scale capped at [MAX_FONT_SCALE]; unchanged when it's already within. */
 fun Context.withFontScaleCap(): Context {
-    val config = resources.configuration
-    if (config.fontScale <= MAX_FONT_SCALE) return this
-    // ponytail: the cap is fixed when the app starts; lowering the phone's font size takes effect on the next start
-    return createConfigurationContext(Configuration(config).apply { fontScale = MAX_FONT_SCALE })
+    if (resources.configuration.fontScale <= MAX_FONT_SCALE) return this
+    // Only fontScale in the override: a full copy would freeze dark mode, screen size, density and locale as well
+    return createConfigurationContext(Configuration().apply { fontScale = MAX_FONT_SCALE })
+}
+
+/**
+ * These resources with the font scale capped, in place. For the Application's own: React Native sizes text from them,
+ * and the system puts the phone's scale back on every configuration change, so this runs on each read.
+ */
+@Suppress("DEPRECATION") // updateConfiguration: the only way to change an Application's resources once it's running
+fun Resources.withFontScaleCap(): Resources = apply {
+    if (configuration.fontScale > MAX_FONT_SCALE)
+        updateConfiguration(Configuration(configuration).apply { fontScale = MAX_FONT_SCALE }, displayMetrics)
 }
 
 /**

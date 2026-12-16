@@ -3,6 +3,7 @@ import {
   Image,
   Modal,
   PanResponder,
+  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -80,6 +81,19 @@ export const AvatarCropper: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uri]);
 
+  // The Modal takes the app's status bar look when it opens, so switch to light icons a frame before it does
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!uri) return;
+    const bar = StatusBar.pushStackEntry({ barStyle: 'light-content' });
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => {
+      cancelAnimationFrame(frame);
+      StatusBar.popStackEntry(bar);
+      setShown(false);
+    };
+  }, [uri]);
+
   const s = area ? Math.min(area.width, area.height) - MARGIN * 2 : 0;
   const base = img && s > 0 ? s / Math.min(img.w, img.h) : 0; // zoom 1 = the photo just covers the circle
 
@@ -130,7 +144,7 @@ export const AvatarCropper: React.FC<{
 
   return (
     <Modal
-      visible={!!uri}
+      visible={shown}
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent

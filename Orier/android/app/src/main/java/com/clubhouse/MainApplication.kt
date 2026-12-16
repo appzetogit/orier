@@ -3,7 +3,7 @@ package com.clubhouse
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -37,7 +37,8 @@ class MainApplication : Application(), ReactApplication {
   }
 
   // React Native measures text with the app context, so the font size cap goes here (and on the activity)
-  override fun attachBaseContext(base: Context) = super.attachBaseContext(base.withFontScaleCap())
+  // React Native sizes text from these (the activity caps its own in MainActivity.attachBaseContext)
+  override fun getResources(): Resources = super.getResources().withFontScaleCap()
 
   override fun onCreate() {
     super.onCreate()
