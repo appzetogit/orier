@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { report } from '../services/diagnostics';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -25,7 +26,11 @@ export class ErrorBoundary extends React.Component<
     if (__DEV__) {
       console.error('ErrorBoundary caught:', error, errorInfo.componentStack);
     }
-    // ponytail: no crash reporter yet; send to Sentry/Crashlytics here once one is picked
+    // The person saw the error screen instead of the app: a crash, as far as they're concerned
+    report('crash', error.message, {
+      stack: `${error.stack ?? ''}\n${errorInfo.componentStack ?? ''}`,
+      context: { caught: 'error screen' },
+    });
   }
 
   handleRetry = () => {

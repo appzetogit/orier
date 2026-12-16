@@ -23,7 +23,7 @@ export const MyProfileScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const me = useAuthStore();
-  const picker = usePhotoPicker();
+  const picker = usePhotoPicker('Change photo', 'front', true);
   const { openConnections } = useAppNavigation();
 
   // Connections count and anything edited on another device
@@ -33,9 +33,9 @@ export const MyProfileScreen: React.FC<Props> = ({ navigation }) => {
     if (fresh.data) applyMe(fresh.data);
   }, [fresh.data]);
 
-  const changeAvatar = (uri: string) =>
+  const changeAvatar = (uri: string, crop?: string) =>
     api
-      .upload(uri, 'avatar')
+      .upload(uri, 'avatar', crop)
       .then(avatarUrl => api.updateMe({ avatarUrl }))
       .then(applyMe)
       .catch(e => showError(e, 'Couldn’t update your photo'));

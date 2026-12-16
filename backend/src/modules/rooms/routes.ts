@@ -4,7 +4,7 @@ import { C, contains, out, uuid7 } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
-import { CARD, cards, IdParam, limit, toCard, today, typed } from '../../lib/util.ts';
+import { CARD, cards, HttpUrl, IdParam, limit, toCard, today, typed } from '../../lib/util.ts';
 import { getSettings, mask } from '../../lib/settings.ts';
 import { inAudio, removeFromAudio, setCanPublish, webhook } from '../../lib/livekit.ts';
 import { toAdmins, toRoom, toUser } from '../../lib/realtime.ts';
@@ -14,7 +14,6 @@ import { createRoom, emitMember, endRoom, joinRoom, leaveRoom, liveRooms, member
 
 const RoomUser = z.object({ id: z.uuid(), userId: z.uuid() });
 const MessageParam = z.object({ id: z.uuid(), mid: z.uuid() });
-const WHATSAPP = /^(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,})\/?(?:\?\S*)?$/i;
 const REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'scam', 'ip', 'other'] as const;
 
 // ponytail: 1 s per-node cache of the live list (it's the hottest read, and every rooms.changed push refetches it); fine until rooms need per-user ranking
@@ -89,11 +88,12 @@ export default async function rooms(fastify: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.patch('/rooms/:id', { schema: { params: IdParam, body: z.object({ whatsappLink: z.string().trim().max(200) }) } }, async req => {
+  // Any http(s) link the host shares (a WhatsApp or Telegram group, a website…); the field keeps its first name
+  app.patch('/rooms/:id', { schema: { params: IdParam, body: z.object({ whatsappLink: z.string().trim().max(300) }) } }, async req => {
     await requireHost(req.params.id, req.user.id);
-    const m = WHATSAPP.exec(req.body.whatsappLink);
-    if (req.body.whatsappLink && !m) throw badRequest('Enter a valid WhatsApp group invite link');
-    const whatsappLink = m ? `https://chat.whatsapp.com/${m[1]}` : '';
+    const link = HttpUrl.safeParse(req.body.whatsappLink);
+    if (!link.success) throw badRequest('Enter a valid link, like https://example.com');
+    const whatsappLink = link.data as string;
     await C.rooms.updateOne({ _id: req.params.id }, { $set: { whatsappLink } });
     toRoom(req.params.id, 'room.updated', { id: req.params.id, whatsappLink });
     return { whatsappLink };
@@ -282,7 +282,7 @@ export async function livekitWebhook(app: FastifyInstance) {
     const roomId = ev.room?.name;
     if (roomId && /^[0-9a-f-]{36}$/.test(roomId)) {
       const who = ev.participant?.identity;
-      if (ev.event === 'participant_left' && who && !(await inAudio(roomId, who))) await leaveRoom(roomId, who);
+      if (ev.event === 'participant_left' && who && !(await inAudio(roomId, who))) await leaveRoom(roomId, who, 'dropped');
       // Their token only allows speaking if they were on stage when they joined. A reconnect after being moved on stage, or a
       // stage grant sent before their audio had connected, leaves them unable to speak: grant it again from the room's state
       if (ev.event === 'participant_joined' && who && !ev.participant?.permission?.canPublish && ['host', 'speaker'].includes((await roleIn(roomId, who)) ?? ''))
@@ -291,7 +291,7 @@ export async function livekitWebhook(app: FastifyInstance) {
         // Everyone dropped out of the audio. Empty the room instead of ending it: the auto-end job closes it after the
         // admin's "auto-end empty rooms" grace, so a host whose network blipped can still come back to their room.
         const inside = await C.participants.find({ roomId, leftAt: null }, { projection: { userId: 1 } }).toArray();
-        for (const p of inside) await leaveRoom(roomId, p.userId as string);
+        for (const p of inside) await leaveRoom(roomId, p.userId as string, 'closed');
       }
     }
     return reply.code(204).send();

@@ -280,3 +280,44 @@ export interface Page<T> {
   items: T[];
   total: number;
 }
+
+// App diagnosis: crashes, freezes, audio failures and problem reports the app sends, with the phone they came from
+export type IssueKind = 'crash' | 'anr' | 'error' | 'audio' | 'report';
+/** Flat phone details as the app reports them (the app can add fields; unknown ones still show). */
+export type DeviceInfo = Record<string, string | number | boolean | null>;
+
+export interface AppIssue {
+  id: string;
+  installId: string;
+  user: Card | null; // null: before sign-in
+  kind: IssueKind;
+  message: string;
+  stack: string;
+  context: DeviceInfo;
+  fatal: boolean;
+  at: Time;
+  receivedAt: Time;
+  fingerprint: string;
+  device: DeviceInfo; // the phone as it was when this happened
+}
+
+export interface AppDevice {
+  id: string; // the app's install id
+  user: Card | null;
+  info: DeviceInfo;
+  firstSeenAt: Time;
+  lastSeenAt: Time;
+  issues: number;
+}
+
+export interface DiagnosticsSummary {
+  days: number;
+  devices: number; // phones that checked in during the window
+  affected: number; // of those, phones with at least one issue
+  crashFree: number; // 0–1: phones with no crash or freeze
+  byKind: { name: IssueKind; value: number }[];
+  byPhone: { name: string; value: number }[];
+  byOs: { name: string; value: number }[];
+  byApp: { name: string; value: number }[];
+  issues: { fingerprint: string; count: number; devices: number; kind: IssueKind; message: string; lastAt: Time; appVersion: string | null }[];
+}

@@ -12,18 +12,29 @@ export const APP_KINDS = ['avatar', 'photo', 'chat'] as const;
 export const ADMIN_KINDS = ['event', 'landing', 'interest', 'broadcast'] as const;
 export const MAX_UPLOAD = 5 * 1024 * 1024;
 
+/** Part of the upright (EXIF-rotated) image to keep, as fractions of its width and height: "x,y,w,h". */
+export const Crop = z
+  .string()
+  .regex(/^[\d.]+(,[\d.]+){3}$/, 'Invalid crop')
+  .transform(s => s.split(',').map(Number) as [number, number, number, number])
+  .refine(([x, y, w, h]) => x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1.001 && y + h <= 1.001, 'Invalid crop');
+
 /**
  * Re-encodes every upload to WebP: strips EXIF/GPS, drops anything that isn't really an image,
  * and the random name means nobody can guess or overwrite another file.
  */
-export async function saveImage(buf: Buffer, kind: UploadKind) {
+export async function saveImage(buf: Buffer, kind: UploadKind, crop?: z.infer<typeof Crop>) {
   let out: Buffer;
   try {
-    out = await sharp(buf, { limitInputPixels: 50_000_000 })
-      .rotate()
-      .resize(SIZES[kind], SIZES[kind], { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .toBuffer();
+    const img = sharp(buf, { limitInputPixels: 50_000_000 }).autoOrient();
+    if (crop) {
+      const { width: W, height: H } = (await img.metadata()).autoOrient;
+      const [x, y, w, h] = crop;
+      const left = Math.min(Math.round(x * W), W - 1);
+      const top = Math.min(Math.round(y * H), H - 1);
+      img.extract({ left, top, width: Math.max(1, Math.min(Math.round(w * W), W - left)), height: Math.max(1, Math.min(Math.round(h * H), H - top)) });
+    }
+    out = await img.resize(SIZES[kind], SIZES[kind], { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
   } catch {
     throw badRequest('That file is not a supported image', 'invalid_image');
   }

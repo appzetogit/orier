@@ -3,6 +3,7 @@ package com.clubhouse
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.os.Build
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -29,12 +30,19 @@ class MainApplication : Application(), ReactApplication {
           add(NavigationBarPackage())
           // Keeps room audio alive in the background
           add(RoomAudioPackage())
+          // Phone details + crashes for the admin's App diagnosis page
+          add(DiagnosticsPackage())
         },
     )
   }
 
+  // React Native measures text with the app context, so the font size cap goes here (and on the activity)
+  override fun attachBaseContext(base: Context) = super.attachBaseContext(base.withFontScaleCap())
+
   override fun onCreate() {
     super.onCreate()
+    // First, so a crash anywhere after this is saved for the next launch to report
+    DiagnosticsModule.install(this)
     // Room audio (LiveKit); must run before React Native starts
     val audio = AudioType.CommunicationAudioType()
     LiveKitReactNative.setup(this, audio)

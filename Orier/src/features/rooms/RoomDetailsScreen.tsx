@@ -22,6 +22,7 @@ import { api } from '@services/api';
 import { QueryState } from '@components/QueryState';
 import { formatCount, timeOfDay } from '@utils/format';
 import { formatDuration } from './roomFormat';
+import { linkHost } from './link';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'RoomDetails'>;
 
@@ -145,9 +146,13 @@ export const RoomDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
             />
             <Row icon="pound" label="Room ID" value={id.slice(-8)} />
             <Row
-              icon="whatsapp"
-              label="WhatsApp group"
-              value={r.whatsappLink ? 'Linked · tap to open' : 'Not added yet'}
+              icon="link-variant"
+              label="Room link"
+              value={
+                r.whatsappLink
+                  ? `${linkHost(r.whatsappLink)} · tap to open`
+                  : 'Not added yet'
+              }
               onPress={
                 r.whatsappLink
                   ? () => Linking.openURL(r.whatsappLink).catch(() => {})

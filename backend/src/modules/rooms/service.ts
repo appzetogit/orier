@@ -3,7 +3,7 @@ import { C, out, uuid7 } from '../../lib/db.ts';
 import { AppError, forbidden, notFound } from '../../lib/errors.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { cards, CARD, toCard, today } from '../../lib/util.ts';
-import { closeAudio, joinToken, livekitUrl } from '../../lib/livekit.ts';
+import { closeAudio, joinToken, livekitUrl, setCanPublish } from '../../lib/livekit.ts';
 import { leaveRoomChannel, roomsChanged, toAdmins, toRoom } from '../../lib/realtime.ts';
 import type { AuthUser } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
@@ -99,9 +99,10 @@ export async function joinRoom(roomId: string, user: AuthUser) {
           .insertOne({ _id, roomId, userId: user.id, role, handRaised: false, invited: false, joinedAt: new Date(), leftAt: null, kicked: false })
           .then(() => true, (e: { code?: number }) => (e.code === 11000 ? false : Promise.reject(e)))
       : prev.leftAt
-        ? (await C.participants.updateOne(
+        ? // Hosting isn't kept for a comeback: it passed on when they left (see handOver); only the room's host is host again
+          (await C.participants.updateOne(
             { _id, leftAt: { $ne: null } },
-            { $set: { role: prev.role === 'host' ? 'host' : role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false } },
+            { $set: { role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false } },
           )).modifiedCount > 0
         : false;
   } finally {
@@ -125,13 +126,18 @@ export async function joinRoom(roomId: string, user: AuthUser) {
   return { role: now, token: await joinToken(roomId, user.id, user.fullName, now !== 'listener'), livekitUrl };
 }
 
-/** Returns false if they weren't in the room. */
-export async function leaveRoom(roomId: string, userId: string) {
-  const p = await C.participants.updateOne(
+/**
+ * Takes them out of the room; false if they weren't in it. `why`: they 'left', their audio 'dropped' for good, or the
+ * whole room's audio 'closed'. A host leaving or dropping hands the room on. The last one to leave ends it; a room that
+ * only dropped waits out the admin's auto-end grace, so people whose network blipped can come back to it.
+ */
+export async function leaveRoom(roomId: string, userId: string, why: 'left' | 'dropped' | 'closed' = 'left') {
+  const p = await C.participants.findOneAndUpdate(
     { _id: memberId(roomId, userId), leftAt: null },
     { $set: { leftAt: new Date(), handRaised: false, invited: false } },
+    { projection: { role: 1 } },
   );
-  if (!p.modifiedCount) return false;
+  if (!p) return false;
   // One $set stage reads the old values: the room is empty from now if this was the last person
   const r = await C.rooms.findOneAndUpdate(
     { _id: roomId },
@@ -140,9 +146,35 @@ export async function leaveRoom(roomId: string, userId: string) {
   );
   leaveRoomChannel(userId, roomId);
   toRoom(roomId, 'room.member', { id: userId, left: true });
+  if (why === 'left' && !(await C.participants.countDocuments({ roomId, leftAt: null }, { limit: 1 }))) {
+    await endRoom(roomId, 'system');
+    return true;
+  }
+  if (p.role === 'host' && why !== 'closed') await handOver(roomId, userId);
   toAdmins('room.updated', { id: roomId, patch: { listeners: r?.listeners ?? 0 } });
   roomsChanged();
   return true;
+}
+
+/** A host left: another host still inside carries on; with none, whoever has been in the room longest takes over. */
+async function handOver(roomId: string, leftId: string) {
+  const host = await C.participants.findOne({ roomId, leftAt: null, role: 'host' }, { sort: { joinedAt: 1 }, projection: { userId: 1 } });
+  const next =
+    host ??
+    (await C.participants.findOneAndUpdate(
+      { roomId, leftAt: null },
+      { $set: { role: 'host', invited: false, handRaised: false } },
+      { sort: { joinedAt: 1 }, projection: { userId: 1 } },
+    ));
+  if (!next) return;
+  const nextId = next.userId as string;
+  if (!host) {
+    await setCanPublish(roomId, nextId, true);
+    await emitMember(roomId, nextId);
+  }
+  // The room's listed host (home cards, room details) is whoever runs it now
+  if ((await C.rooms.updateOne({ _id: roomId, hostId: leftId }, { $set: { hostId: nextId } })).modifiedCount)
+    toRoom(roomId, 'room.host', { roomId, host: (await cards([nextId]))(nextId) });
 }
 
 export async function leaveAll(userId: string) {

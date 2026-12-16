@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -18,7 +18,6 @@ import { api } from '@services/api';
 import { QueryState } from '@components/QueryState';
 
 type LegalTab = 'terms' | 'privacy';
-import { useAuthStore } from '../auth/authStore';
 
 const LOGO = require('../../assets/reactanglelogo.png');
 
@@ -38,12 +37,6 @@ export const LegalScreen: React.FC<Props> = ({ navigation, route }) => {
   // The live, admin-published version of the document
   const query = useQuery({ queryKey: ['legal', tab], queryFn: () => api.legal(tab) }); // fresh on every open; content.changed refetches it live
   const doc = query.data;
-
-  // Reading a document (once it has loaded) unlocks the consent checkbox
-  const markLegalViewed = useAuthStore(s => s.markLegalViewed);
-  useEffect(() => {
-    if (doc) markLegalViewed(tab);
-  }, [doc, tab, markLegalViewed]);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const contentsY = useRef(0);

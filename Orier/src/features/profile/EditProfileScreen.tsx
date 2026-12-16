@@ -65,8 +65,19 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useThemeColors();
   const store = useAuthStore();
   const picker = usePhotoPicker();
+  const avatarPicker = usePhotoPicker('Change photo', 'front', true);
   const { saving, save: saveMe } = useSaveProfile();
   const [uploading, setUploading] = useState(false);
+  // Uploaded straight after cropping, so the preview here is exactly what people will see
+  const pickAvatar = () =>
+    avatarPicker.open((uri, crop) => {
+      setUploading(true);
+      api
+        .upload(uri, 'avatar', crop)
+        .then(avatarUri => set({ avatarUri }))
+        .catch(e => showError(e, 'Couldn’t upload your photo'))
+        .finally(() => setUploading(false));
+    });
 
   const [d, setD] = useState<Draft>(() => ({
     fullName: store.fullName,
@@ -222,7 +233,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               <View style={styles.photoBtns}>
                 <Pressable
                   style={[styles.smallBtn, styles.smallPrimary]}
-                  onPress={() => picker.open(uri => set({ avatarUri: uri }))}
+                  onPress={pickAvatar}
                   accessibilityRole="button"
                 >
                   <MCIcon name="camera-outline" size={14} color="#FFFFFF" />
@@ -513,6 +524,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         </ScrollView>
       </KeyboardAvoidingView>
       {picker.sheet}
+      {avatarPicker.sheet}
     </SafeAreaView>
   );
 };

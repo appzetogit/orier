@@ -39,6 +39,7 @@ import { SpeakerBadge } from './SpeakerBadge';
 import { RoomChat } from './RoomChat';
 import { AddLinkModal } from './AddLinkModal';
 import { ReportRoomSheet } from './ReportRoomSheet';
+import { linkHost } from './link';
 import {
   enterRoom,
   exitRoom,
@@ -112,10 +113,18 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const [reportOpen, setReportOpen] = useState(false);
   const [popover, setPopover] = useState<Popover>(null);
-  const [chatOpen, setChatOpen] = useState(false);
   const [linkModal, setLinkModal] = useState(false);
   const [confirm, setConfirm] = useState<'leave' | 'end' | null>(null);
-  const closeChat = useCallback(() => setChatOpen(false), []);
+  // In the shared room state so the app-wide room listener (RoomBar) can count what arrives while the chat is closed
+  const { chatOpen, unread } = useActiveRoom();
+  const setChatOpen = (on: boolean) =>
+    useActiveRoom.setState(
+      on ? { chatOpen: true, unread: 0 } : { chatOpen: false },
+    );
+  const closeChat = useCallback(
+    () => useActiveRoom.setState({ chatOpen: false }),
+    [],
+  );
   // Popovers are positioned relative to this root view
   const rootRef = useRef<ViewRef>(null);
   const avatarRefs = useRef<Record<string, ViewRef | null>>({});
@@ -149,7 +158,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [activeId, id, navigation]);
   useEffect(() => {
     useActiveRoom.setState({ open: true });
-    return () => useActiveRoom.setState({ open: false });
+    return () => useActiveRoom.setState({ open: false, chatOpen: false });
   }, []);
 
   // Moved back to the audience: switch the mic off here too, not just the server's publish right
@@ -170,6 +179,11 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
   useSocketEvent<{ id: string; whatsappLink: string }>(
     'room.updated',
     e => e.id === id && patch(r => ({ ...r, whatsappLink: e.whatsappLink })),
+  );
+  // The host left and someone else runs the room now (their new role arrives as a room.member)
+  useSocketEvent<{ roomId: string; host: RoomDetail['host'] }>(
+    'room.host',
+    e => e.roomId === id && patch(r => ({ ...r, host: e.host })),
   );
 
   if (!room)
@@ -203,9 +217,9 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
     if (isHost) return setLinkModal(true);
     Linking.openURL(groupLink).catch(() =>
       infoDialog({
-        icon: 'whatsapp',
+        icon: 'link-variant-off',
         title: 'Can’t open link',
-        message: 'Install WhatsApp to join this group.',
+        message: 'No app on this phone can open this link.',
       }),
     );
   };
@@ -363,6 +377,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             <SpeakerBadge
               mic={pMic ?? 'off'}
               handRaised={p.handRaised}
+              host={p.role === 'host'}
               size={Math.round(avatarSize * 0.3)}
             />
           )}
@@ -418,7 +433,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
         >
           {/* Link row */}
           <View style={styles.linkRow}>
-            {/* Listeners only see the pill once the host has added a group */}
+            {/* Listeners only see the pill once the host has added a link; it names the site, so nobody taps blind */}
             {(isHost || !!groupLink) && (
               <Pressable
                 style={styles.linkPill}
@@ -427,24 +442,24 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
                 accessibilityLabel={
                   isHost
                     ? groupLink
-                      ? 'Edit WhatsApp group link'
-                      : 'Add WhatsApp group link'
-                    : 'Join the WhatsApp group'
+                      ? 'Edit the room link'
+                      : 'Add a link to the room'
+                    : `Open link to ${linkHost(groupLink)}`
                 }
               >
                 {isHost && !groupLink ? (
                   <Icon name="add" size={15} color="#FFFFFF" />
                 ) : isHost ? (
-                  <MCIcon name="whatsapp" size={14} color="#FFFFFF" />
+                  <MCIcon name="pencil-outline" size={14} color="#FFFFFF" />
                 ) : (
                   <MCIcon name="link-variant" size={14} color="#FFFFFF" />
                 )}
-                <Text style={styles.linkText}>
+                <Text style={styles.linkText} numberOfLines={1}>
                   {isHost
                     ? groupLink
-                      ? 'WhatsApp group added'
+                      ? `Link added · ${linkHost(groupLink)}`
                       : 'Add link'
-                    : 'Join the WhatsApp group'}
+                    : `Open ${linkHost(groupLink)}`}
                 </Text>
               </Pressable>
             )}
@@ -453,9 +468,22 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
               onPress={() => setChatOpen(true)}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Open room chat"
+              accessibilityLabel={
+                unread
+                  ? `Open room chat, ${unread} new message${
+                      unread > 1 ? 's' : ''
+                    }`
+                  : 'Open room chat'
+              }
             >
               <Icon name="chatbubble-ellipses" size={15} color="#FFFFFF" />
+              {unread > 0 && (
+                <View style={styles.unread}>
+                  <Text style={styles.unreadText}>
+                    {unread > 99 ? '99+' : unread}
+                  </Text>
+                </View>
+              )}
             </Pressable>
           </View>
 
@@ -506,7 +534,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
             {role !== 'listener' && (
               <Pressable
-                style={styles.micBtn}
+                style={[styles.micBtn, myMic === 'off' && styles.micBtnOff]}
                 onPress={() =>
                   run(setMic(myMic === 'off'), 'Microphone unavailable')
                 }
@@ -531,8 +559,10 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
           message={
             confirm === 'end'
               ? `“${title}” will end and all speakers and listeners will be removed.`
+              : room.listeners <= 1
+              ? `You’re the last one here, so “${title}” will end.`
               : isHost
-              ? 'The room will keep going without you. Use End room to close it for everyone.'
+              ? 'Whoever has been in the room longest becomes the host and it carries on. Use End room to close it for everyone.'
               : `You can rejoin “${title}” while it’s live.`
           }
           confirmLabel={confirm === 'end' ? 'End room' : 'Leave'}
@@ -791,8 +821,15 @@ const getStyles = (colors: typeof lightColors) =>
       borderRadius: 999,
       paddingHorizontal: 12,
       height: 28,
+      flexShrink: 1,
+      marginRight: 12,
     },
-    linkText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
+    linkText: {
+      color: '#FFFFFF',
+      fontSize: 11,
+      fontWeight: '600',
+      flexShrink: 1,
+    },
     chatBtn: {
       marginLeft: 'auto',
       width: 30,
@@ -802,6 +839,21 @@ const getStyles = (colors: typeof lightColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    unread: {
+      position: 'absolute',
+      top: -6,
+      right: -8,
+      minWidth: 18,
+      height: 18,
+      borderRadius: 9,
+      paddingHorizontal: 4,
+      backgroundColor: '#F0183C',
+      borderWidth: 1.5,
+      borderColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    unreadText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
     speakersLabel: {
       marginTop: 18,
       marginBottom: 12,
@@ -899,6 +951,7 @@ const getStyles = (colors: typeof lightColors) =>
       shadowOffset: { width: 0, height: 4 },
       elevation: 6,
     },
+    micBtnOff: { backgroundColor: '#94A3B8', shadowColor: '#94A3B8' },
 
     menu: {
       position: 'absolute',

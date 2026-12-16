@@ -5,7 +5,7 @@ import {
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
-import { IconBrandWhatsapp, IconHeadphones, IconPlayerStop, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react';
+import { IconHeadphones, IconLink, IconPlayerStop, IconSearch, IconStar, IconStarFilled } from '@tabler/icons-react';
 import { act, api, useApi } from '../data/api.ts';
 import type { AppConfig, Page, Room } from '../data/model.ts';
 import { confirmAction, displayName, dur, Empty, Loading, ms, PageHeader, stamp, UserCell, useNow } from '../ui';
@@ -56,7 +56,7 @@ function LiveCard({ room, now }: { room: Room; now: number }) {
       <Group gap={6} mt={6}>
         <InterestBadge id={room.interest} />
         {room.eventId && <Badge variant="light" tt="none">Event</Badge>}
-        {room.whatsappLink && <Badge variant="light" color="green" leftSection={<IconBrandWhatsapp size={12} />} tt="none">Group</Badge>}
+        {room.whatsappLink && <Badge variant="light" color="blue" leftSection={<IconLink size={12} />} tt="none">Link</Badge>}
       </Group>
       <Group justify="space-between" align="flex-end" mt="md" wrap="nowrap">
         <div>

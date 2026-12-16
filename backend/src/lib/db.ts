@@ -31,6 +31,8 @@ export const C = {
   admins: col('admins'),
   audit: col('auditLog'),
   dailyStats: col('dailyStats'),
+  devices: col('appDevices'), // one per app install: its latest device snapshot (_id = the app's install id)
+  appIssues: col('appIssues'), // crashes, ANRs, errors and problem reports sent by the app
 };
 export { db };
 

@@ -13,9 +13,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { Button } from '@components/Button';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
-import { normalizeWhatsAppLink } from './whatsappLink';
-
-const WHATSAPP_GREEN = '#25D366';
+import { normalizeLink } from './link';
 
 interface Props {
   visible: boolean;
@@ -46,7 +44,7 @@ export const AddLinkModal: React.FC<Props> = ({
     }
   }, [visible, value]);
 
-  const link = normalizeWhatsAppLink(text);
+  const link = normalizeLink(text);
   const showError = touched && !!text.trim() && !link;
 
   const paste = async () => {
@@ -80,14 +78,14 @@ export const AddLinkModal: React.FC<Props> = ({
           </Pressable>
 
           <View style={styles.iconWrap}>
-            <MCIcon name="whatsapp" size={30} color="#FFFFFF" />
+            <MCIcon name="link-variant" size={30} color="#FFFFFF" />
           </View>
           <Text style={styles.title}>
-            {value ? 'Edit WhatsApp group link' : 'Add WhatsApp group link'}
+            {value ? 'Edit the room link' : 'Add a link to the room'}
           </Text>
           <Text style={styles.subtitle}>
-            Participants will see a “Join the WhatsApp group” button in this
-            room.
+            Everyone in the room gets a button to open it: a WhatsApp or
+            Telegram group, a form, a website…
           </Text>
 
           <View style={[styles.field, showError && styles.fieldError]}>
@@ -97,14 +95,14 @@ export const AddLinkModal: React.FC<Props> = ({
               value={text}
               onChangeText={setText}
               onBlur={() => setTouched(true)}
-              placeholder="https://chat.whatsapp.com/…"
+              placeholder="https://…"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               returnKeyType="done"
               onSubmitEditing={() => (link ? onSave(link) : setTouched(true))}
-              accessibilityLabel="WhatsApp group link"
+              accessibilityLabel="Link"
             />
             <Pressable
               onPress={paste}
@@ -117,8 +115,8 @@ export const AddLinkModal: React.FC<Props> = ({
           </View>
           <Text style={[styles.help, showError && styles.helpError]}>
             {showError
-              ? 'Enter a valid WhatsApp group invite link.'
-              : 'WhatsApp → Group info → Invite via link → Copy link'}
+              ? 'Enter a valid link, like https://example.com'
+              : 'Paste any link, or type one like example.com'}
           </Text>
 
           <View style={styles.actions}>
@@ -173,7 +171,7 @@ const getStyles = (colors: typeof lightColors) =>
       width: 56,
       height: 56,
       borderRadius: 28,
-      backgroundColor: WHATSAPP_GREEN,
+      backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 14,

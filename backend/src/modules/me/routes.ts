@@ -4,7 +4,7 @@ import { C, out } from '../../lib/db.ts';
 import { badRequest, notFound } from '../../lib/errors.ts';
 import { requireUser } from '../../lib/auth.ts';
 import { HttpUrl, limit, typed } from '../../lib/util.ts';
-import { APP_KINDS, MAX_UPLOAD, saveImage, UploadUrl } from '../../lib/storage.ts';
+import { APP_KINDS, Crop, MAX_UPLOAD, saveImage, UploadUrl } from '../../lib/storage.ts';
 import { latestLegal } from '../content/routes.ts';
 import { activity } from '../admin/log.ts';
 import { deleteAccount } from '../users/service.ts';
@@ -130,10 +130,10 @@ export default async function me(fastify: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.post('/media', { schema: { querystring: z.object({ kind: z.enum(APP_KINDS) }) } }, async req => {
+  app.post('/media', { schema: { querystring: z.object({ kind: z.enum(APP_KINDS), crop: Crop.optional() }) } }, async req => {
     await limit(`upload:${req.user.id}`, 30, 3600, 'Upload limit reached, try again later');
     const file = await req.file({ limits: { fileSize: MAX_UPLOAD, files: 1 } });
     if (!file) throw badRequest('Attach an image as "file"');
-    return { url: await saveImage(await file.toBuffer(), req.query.kind) };
+    return { url: await saveImage(await file.toBuffer(), req.query.kind, req.query.crop) };
   });
 }

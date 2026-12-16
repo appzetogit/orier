@@ -46,6 +46,7 @@ const router = createBrowserRouter([
       { path: 'taxonomy', element: page(() => import('./admin/pages/Taxonomy')) },
       { path: 'legal', element: page(() => import('./admin/pages/Legal')) },
       { path: 'landing/:section', element: page(() => import('./admin/pages/LandingEditor')) },
+      { path: 'diagnostics', element: page(() => import('./admin/pages/Diagnostics')) },
       { path: 'operations', element: page(() => import('./admin/pages/Operations')) },
       { path: 'settings', element: page(() => import('./admin/pages/Settings')) },
     ],

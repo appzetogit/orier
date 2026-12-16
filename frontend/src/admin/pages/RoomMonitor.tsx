@@ -7,7 +7,7 @@ import {
 } from '@mantine/core';
 import { AreaChart } from '@mantine/charts';
 import {
-  IconArrowLeft, IconBrandWhatsapp, IconCrown, IconExternalLink, IconLinkOff, IconMicrophoneOff,
+  IconArrowLeft, IconCrown, IconExternalLink, IconLink, IconLinkOff, IconMicrophoneOff,
   IconPlayerStop, IconStar, IconStarFilled, IconTrash, IconUser, IconUserMinus,
 } from '@tabler/icons-react';
 import { act, api, useApi } from '../data/api.ts';
@@ -105,7 +105,7 @@ export default function RoomMonitor() {
             </Group>
             {room.whatsappLink && (
               <Group gap={6} mt="xs">
-                <IconBrandWhatsapp size={16} color="var(--mantine-color-green-6)" />
+                <IconLink size={16} color="var(--mantine-color-blue-6)" />
                 <Anchor href={room.whatsappLink} target="_blank" rel="noreferrer" size="sm">{room.whatsappLink} <IconExternalLink size={12} /></Anchor>
               </Group>
             )}
@@ -118,7 +118,7 @@ export default function RoomMonitor() {
               {room.whatsappLink && (
                 <Button variant="default" leftSection={<IconLinkOff size={16} />}
                   onClick={() => confirmAction({
-                    title: 'Remove WhatsApp link?', body: 'Participants will no longer see the group link in this room.', label: 'Remove link', danger: true,
+                    title: 'Remove the room link?', body: 'People in the room will no longer see the link the host shared.', label: 'Remove link', danger: true,
                     onConfirm: () => act(api(`/admin/rooms/${room.id}`, { method: 'PATCH', body: { whatsappLink: '' } }), 'Link removed'),
                   })}>
                   Remove link

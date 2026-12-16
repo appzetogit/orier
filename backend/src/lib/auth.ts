@@ -96,7 +96,7 @@ export async function requireUser(req: FastifyRequest) {
   if (!u || u.status !== 'active') throw unauthorized();
   req.user = { id: u._id, fullName: u.fullName, avatarUrl: u.avatarUrl ?? null, status: u.status, onboardingStep: u.onboardingStep };
   req.sessionId = s.sessionId;
-  trackActive(u.id);
+  trackActive(u._id);
 }
 
 /** Signed in and finished onboarding. */

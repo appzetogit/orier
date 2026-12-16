@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Linking } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Linking, TextInput, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { ScreenHeader } from '@components/ScreenHeader';
 import { QueryState } from '@components/QueryState';
 import { Button } from '@components/Button';
 import { infoDialog } from '@components/DialogHost';
+import { flush, report } from '@services/diagnostics';
 
 /** FAQ + support email, both edited by the team in admin (same content as the website). */
 export const HelpCenterScreen: React.FC = () => {
@@ -19,6 +20,22 @@ export const HelpCenterScreen: React.FC = () => {
   const help = useQuery({ queryKey: ['help'], queryFn: api.help }); // fresh on every open; content.changed refetches it live
   const faq = help.data?.faq?.items ?? [];
   const email = help.data?.footer?.email;
+  const [problem, setProblem] = useState('');
+  const [sending, setSending] = useState(false);
+
+  // Lands on the admin's App diagnosis page with this phone's details, so the team can see what's behind it
+  const sendProblem = async () => {
+    setSending(true);
+    report('report', problem);
+    await flush();
+    setSending(false);
+    setProblem('');
+    infoDialog({
+      icon: 'check-circle-outline',
+      title: 'Thanks for telling us',
+      message: 'Your report goes to the Orier team with this phone’s details (as soon as you’re online).',
+    });
+  };
 
   const contact = () =>
     Linking.openURL(`mailto:${email}?subject=${encodeURIComponent('Orier support')}`).catch(() =>
@@ -31,7 +48,8 @@ export const HelpCenterScreen: React.FC = () => {
       {!help.data ? (
         <QueryState error={help.error} onRetry={help.refetch} />
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
+        <KeyboardAvoidingView style={styles.safe} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.groupTitle}>Frequently asked questions</Text>
           <View style={styles.card}>
             {faq.map((f, i) => (
@@ -52,6 +70,31 @@ export const HelpCenterScreen: React.FC = () => {
             {!faq.length && <Text style={styles.answer}>No questions yet.</Text>}
           </View>
 
+          <Text style={styles.groupTitle}>Report a problem</Text>
+          <View style={[styles.card, styles.report]}>
+            <TextInput
+              value={problem}
+              onChangeText={setProblem}
+              placeholder="What went wrong? E.g. “I can’t hear anyone in rooms”"
+              placeholderTextColor={colors.textMuted}
+              multiline
+              maxLength={500}
+              textAlignVertical="top"
+              style={styles.reportInput}
+              accessibilityLabel="Describe the problem"
+            />
+            <Text style={styles.reportNote}>
+              Your phone’s details (model, Android and app version, display settings) are sent with it.
+            </Text>
+            <Button
+              title="Send report"
+              onPress={sendProblem}
+              disabled={problem.trim().length < 5 || sending}
+              isLoading={sending}
+              style={styles.contactBtn}
+            />
+          </View>
+
           {!!email && (
             <View style={styles.contact}>
               <Text style={styles.contactTitle}>Still need help?</Text>
@@ -60,6 +103,7 @@ export const HelpCenterScreen: React.FC = () => {
             </View>
           )}
         </ScrollView>
+        </KeyboardAvoidingView>
       )}
     </SafeAreaView>
   );
@@ -101,4 +145,7 @@ const getStyles = (colors: typeof lightColors) =>
     contactTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
     contactText: { marginTop: 4, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
     contactBtn: { marginTop: 14, alignSelf: 'stretch' },
+    report: { padding: 14 },
+    reportInput: { minHeight: 96, fontSize: 15, lineHeight: 21, color: colors.text, padding: 0 },
+    reportNote: { marginTop: 10, fontSize: 12, color: colors.textMuted },
   });

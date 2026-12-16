@@ -21,6 +21,12 @@ const INDEXES: [keyof typeof C, IndexDescription[]][] = [
   ['legal', [{ key: { doc: 1, version: -1 }, unique: true }]],
   ['admins', [{ key: { emailLower: 1 }, unique: true }]],
   ['audit', [{ key: { targetType: 1, targetId: 1, _id: -1 } }]],
+  // Diagnostics expire on their own: issues after 60 days, a phone 180 days after it last checked in
+  ['devices', [{ key: { lastSeenAt: 1 }, expireAfterSeconds: 180 * 86400 }, { key: { userId: 1 } }]],
+  [
+    'appIssues',
+    [{ key: { receivedAt: 1 }, expireAfterSeconds: 60 * 86400 }, { key: { kind: 1, _id: -1 } }, { key: { installId: 1, _id: -1 } }, { key: { fingerprint: 1, _id: -1 } }],
+  ],
 ];
 
 /** Creates indexes. Safe to re-run. Content (taxonomy, legal, landing) comes from the admin panel; the first admin from `npm run admin:create`. */

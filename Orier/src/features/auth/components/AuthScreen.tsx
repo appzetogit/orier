@@ -36,6 +36,8 @@ interface AuthScreenProps {
   title: string;
   subtitle?: React.ReactNode;
   onBack?: () => void;
+  /** Shows "Skip" at the top right, for optional steps. */
+  onSkip?: () => void;
   centered?: boolean;
   /** Rendered edge-to-edge under the content (custom keypad). */
   keypad?: React.ReactNode;
@@ -47,6 +49,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   title,
   subtitle,
   onBack,
+  onSkip,
   centered,
   keypad,
   children,
@@ -80,6 +83,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             resizeMode="contain"
             accessibilityLabel="Orier"
           />
+          {onSkip && (
+            <Pressable
+              onPress={onSkip}
+              style={styles.skip}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Skip this step"
+            >
+              <Text style={styles.skipText}>Skip</Text>
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.body}>
@@ -141,6 +155,13 @@ const getStyles = (colors: typeof lightColors) =>
       elevation: 2,
     },
     logo: { width: 76, height: 32 },
+    skip: {
+      position: 'absolute',
+      right: 20,
+      height: 36,
+      justifyContent: 'center',
+    },
+    skipText: { fontSize: 15, fontWeight: '600', color: colors.primary },
     body: { flex: 1, paddingHorizontal: 20, paddingBottom: 20 },
     title: {
       fontSize: 27,

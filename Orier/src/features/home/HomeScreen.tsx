@@ -516,8 +516,8 @@ const getStyles = (colors: typeof lightColors) =>
     hRow: { paddingHorizontal: 20, gap: 10 },
 
     greeting: {
-      fontSize: 22,
-      fontWeight: '800',
+      fontSize: 20,
+      fontWeight: '700',
       color: colors.text,
       letterSpacing: -0.3,
     },
@@ -532,7 +532,7 @@ const getStyles = (colors: typeof lightColors) =>
       marginTop: 26,
       marginBottom: 12,
     },
-    sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+    sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
     action: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     actionBoxed: {
       borderWidth: 1,
@@ -630,7 +630,7 @@ const getStyles = (colors: typeof lightColors) =>
     },
     eventTitle: {
       flex: 1,
-      fontSize: 18,
+      fontSize: 16,
       fontWeight: '700',
       color: colors.text,
     },
@@ -661,8 +661,8 @@ const getStyles = (colors: typeof lightColors) =>
     roomCard: { padding: 14, marginBottom: 12 },
     roomTitle: {
       flex: 1,
-      fontSize: 19,
-      lineHeight: 25,
+      fontSize: 16,
+      lineHeight: 22,
       fontWeight: '700',
       color: colors.text,
     },

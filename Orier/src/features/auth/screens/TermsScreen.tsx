@@ -6,7 +6,6 @@ import { RootStackParamList } from '@navigation/types';
 import { Button } from '@components/Button';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
-import { useAuthStore } from '../authStore';
 import { AuthScreen, Spacer } from '../components/AuthScreen';
 import { applyMe } from '../session';
 import { api } from '@services/api';
@@ -20,20 +19,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Terms'>;
 export const TermsScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
-  const viewedLegal = useAuthStore(s => s.viewedLegal);
-  const [agreed, setAgreed] = useState(false); // consent must be opt-in
+  // Consent must be opt-in: the box starts empty. The documents open from the links in the sentence.
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  // Checkbox unlocks only after both documents have been opened
-  const unread = (['terms', 'privacy'] as const).filter(
-    d => !viewedLegal.includes(d),
-  );
-  const canAgree = unread.length === 0;
-
-  const onCheckbox = () => {
-    if (canAgree) return setAgreed(a => !a);
-    navigation.navigate('Legal', { tab: unread[0] });
-  };
 
   // Consent is recorded on the server against the document versions that are live right now
   const onAgree = async () => {
@@ -43,10 +31,9 @@ export const TermsScreen: React.FC<Props> = ({ navigation }) => {
       applyMe(await api.consent(legal.terms, legal.privacy));
       navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'legal_outdated') {
-        useAuthStore.setState({ viewedLegal: [] });
+      // The documents changed while this screen was open: agree again to the new ones
+      if (e instanceof ApiError && e.code === 'legal_outdated')
         setAgreed(false);
-      }
       showError(e, 'Couldn’t continue');
     } finally {
       setBusy(false);
@@ -77,20 +64,11 @@ export const TermsScreen: React.FC<Props> = ({ navigation }) => {
 
       <Pressable
         style={styles.checkRow}
-        onPress={onCheckbox}
+        onPress={() => setAgreed(a => !a)}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: agreed, disabled: !canAgree }}
-        accessibilityHint={
-          canAgree ? undefined : 'Opens the documents you still need to read'
-        }
+        accessibilityState={{ checked: agreed }}
       >
-        <View
-          style={[
-            styles.box,
-            !canAgree && styles.boxLocked,
-            agreed && styles.boxOn,
-          ]}
-        >
+        <View style={[styles.box, agreed && styles.boxOn]}>
           {agreed && <Icon name="checkmark" size={13} color="#FFFFFF" />}
         </View>
         <Text style={styles.checkText}>
@@ -111,25 +89,6 @@ export const TermsScreen: React.FC<Props> = ({ navigation }) => {
           .
         </Text>
       </Pressable>
-
-      {!canAgree && (
-        <View style={styles.hintRow}>
-          <Icon
-            name="information-circle-outline"
-            size={14}
-            color={colors.textMuted}
-          />
-          <Text style={styles.hint}>
-            {unread.length === 2
-              ? 'Open the Terms and Conditions and Privacy Policy to continue.'
-              : `Open the ${
-                  unread[0] === 'terms'
-                    ? 'Terms and Conditions'
-                    : 'Privacy Policy'
-                } to continue.`}
-          </Text>
-        </View>
-      )}
 
       <Button
         title="I agree"
@@ -189,16 +148,7 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'center',
       marginTop: 1,
     },
-    boxLocked: { opacity: 0.45 },
     boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-    hintRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginTop: 10,
-      marginLeft: 28,
-    },
-    hint: { flex: 1, fontSize: 11, color: colors.textMuted },
     checkText: {
       flex: 1,
       fontSize: 12,

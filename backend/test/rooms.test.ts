@@ -37,9 +37,12 @@ describe('rooms', () => {
     expect((await api(host.token, 'PUT', `/rooms/${room.id}/messages/${msg.id}/like`)).json().likes).toBe(1); // idempotent
     expect((await api(guest.token, 'GET', `/rooms/${room.id}/messages`)).json().items[0]).toMatchObject({ id: msg.id, likes: 1 });
 
-    // whatsapp link is normalised
+    // any http(s) link, normalised; nothing else
     const wa = await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 'chat.whatsapp.com/AbCdEfGhIjK123' });
     expect(wa.json().whatsappLink).toBe('https://chat.whatsapp.com/AbCdEfGhIjK123');
+    expect((await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 't.me/orier' })).json().whatsappLink).toBe('https://t.me/orier');
+    expect((await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 'javascript:alert(1)' })).statusCode).toBe(400);
+    expect((await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: '' })).json().whatsappLink).toBe('');
 
     // kick: removed and can't come back
     expect((await api(host.token, 'DELETE', `/rooms/${room.id}/participants/${other.id}`)).statusCode).toBe(204);
@@ -66,6 +69,29 @@ describe('rooms', () => {
     await api(u.token, 'POST', `/rooms/${r2.id}/join`);
     expect((await api(u.token, 'GET', `/rooms/${r1.id}`)).json()).toMatchObject({ listeners: 1, me: null });
     expect((await api(u.token, 'POST', `/rooms/${r1.id}/messages`, { text: 'hi' })).statusCode).toBe(403);
+  });
+
+  test('hosting passes to whoever has been in longest; the last one out ends the room', async () => {
+    const [h, a, b] = await Promise.all([member('First Host'), member('Early Asha'), member('Later Bina')]);
+    const { room } = (await api(h.token, 'POST', '/rooms', ROOM)).json();
+    const join = (t: string) => api(t, 'POST', `/rooms/${room.id}/join`);
+    const leave = (t: string) => api(t, 'POST', `/rooms/${room.id}/leave`);
+    const host = async () => (await api(b.token, 'GET', `/rooms/${room.id}`)).json().host.id;
+    await join(a.token);
+    await join(b.token);
+
+    await leave(h.token);
+    expect(await host()).toBe(a.id);
+    expect((await api(a.token, 'GET', `/rooms/${room.id}`)).json().me.role).toBe('host');
+    expect((await api(a.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 't.me/orier' })).statusCode).toBe(200); // a host now
+    expect((await join(h.token)).json().role).toBe('listener'); // coming back doesn't take it back
+
+    await leave(a.token);
+    expect(await host()).toBe(b.id); // b has been in longer than h, who came back after
+    await leave(b.token);
+    expect(await host()).toBe(h.id);
+    await leave(h.token);
+    expect(await C.rooms.findOne({ _id: room.id })).toMatchObject({ status: 'ended', endedBy: 'system', listeners: 0 });
   });
 
   test('reports: once per room, never your own', async () => {
@@ -102,12 +128,20 @@ test('event room opens empty; the host joins as host; nobody joining lets it aut
   expect(r!.emptySince).not.toBeNull();
   expect((await api(host.token, 'GET', `/rooms/${roomId}`)).json().me).toBeNull(); // not counted as present
 
-  const joined = (await api(host.token, 'POST', `/rooms/${roomId}/join`)).json();
-  expect(joined.role).toBe('host');
-  expect(joined.room.listeners).toBe(1);
+  // The host gets in even when the room is already full
+  const { saveSettings } = await import('../src/lib/settings.ts');
+  await saveSettings({ maxRoomMembers: 1 });
+  try {
+    expect((await api((await member()).token, 'POST', `/rooms/${roomId}/join`)).statusCode).toBe(200);
+    const joined = (await api(host.token, 'POST', `/rooms/${roomId}/join`)).json();
+    expect(joined.role).toBe('host');
+    expect(joined.room.listeners).toBe(2);
+  } finally {
+    await saveSettings({ maxRoomMembers: 1000 });
+  }
 });
 
-test('room capacity: last seat race, full room, host bypass, double tap', async () => {
+test('room capacity: last seat race, full room, double tap', async () => {
   const { saveSettings } = await import('../src/lib/settings.ts');
   await saveSettings({ maxRoomMembers: 3 });
   try {
@@ -128,12 +162,11 @@ test('room capacity: last seat race, full room, host bypass, double tap', async 
     expect((await join(inside.token)).statusCode).toBe(200);
     expect(await listeners()).toBe(3);
 
-    // host leaves and gets back in even though the room is full
+    // the host leaves (hosting passes on), someone takes the seat, and the old host is just another person at the door
     await api(host.token, 'POST', `/rooms/${room.id}/leave`);
-    await join(people[res.findIndex(r => r.statusCode === 409)]!.token); // takes the host's seat
+    await join(people[res.findIndex(r => r.statusCode === 409)]!.token);
     expect(await listeners()).toBe(3);
-    expect((await join(host.token)).json().role).toBe('host');
-    expect(await listeners()).toBe(4);
+    expect((await join(host.token)).statusCode).toBe(409);
 
     // someone leaves, a seat frees up; a double tap still counts once
     await api(inside.token, 'POST', `/rooms/${room.id}/leave`);
@@ -141,7 +174,7 @@ test('room capacity: last seat race, full room, host bypass, double tap', async 
     const late = people.find((_, i) => res[i]!.statusCode === 409 && i !== res.findIndex(r => r.statusCode === 409))!;
     const tap = await Promise.all([join(late.token), join(late.token)]);
     expect(tap.every(r => r.statusCode === 200)).toBe(true);
-    expect(await listeners()).toBe(4);
+    expect(await listeners()).toBe(3);
   } finally {
     await saveSettings({ maxRoomMembers: 1000 });
   }

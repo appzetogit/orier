@@ -5,6 +5,7 @@ import type { MicState } from './roomSession';
 
 const GREEN = '#22C55E';
 const BLUE = '#2365F6';
+const GREY = '#94A3B8';
 const YELLOW = '#F5B400';
 // Relative heights of the 5 bars at rest (design: short-tall-tallest-tall-short)
 const BARS = [0.45, 0.75, 1, 0.75, 0.45];
@@ -53,14 +54,15 @@ const SpeakingBars: React.FC<{ size: number }> = ({ size }) => {
 };
 
 /**
- * Bottom-right avatar badge: yellow hand (hand raised) > green bars (speaking)
- * > green mic (unmuted) > blue mic (muted).
+ * Bottom-right avatar badge. Colour says who: the host is always green, other speakers blue, a muted speaker grey,
+ * a raised hand yellow. The icon says what: bars while talking, a mic when on, a struck-through mic when muted.
  */
 export const SpeakerBadge: React.FC<{
   mic: MicState;
   size: number;
   handRaised?: boolean;
-}> = ({ mic, size, handRaised }) => (
+  host?: boolean;
+}> = ({ mic, size, handRaised, host }) => (
   <View
     style={[
       styles.badge,
@@ -68,7 +70,13 @@ export const SpeakerBadge: React.FC<{
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: handRaised ? YELLOW : mic === 'off' ? BLUE : GREEN,
+        backgroundColor: handRaised
+          ? YELLOW
+          : host
+          ? GREEN
+          : mic === 'off'
+          ? GREY
+          : BLUE,
       },
     ]}
   >
@@ -77,7 +85,11 @@ export const SpeakerBadge: React.FC<{
     ) : mic === 'speaking' ? (
       <SpeakingBars size={size} />
     ) : (
-      <MCIcon name="microphone-outline" size={size * 0.58} color="#FFFFFF" />
+      <MCIcon
+        name={mic === 'off' ? 'microphone-off' : 'microphone'}
+        size={size * 0.58}
+        color="#FFFFFF"
+      />
     )}
   </View>
 );

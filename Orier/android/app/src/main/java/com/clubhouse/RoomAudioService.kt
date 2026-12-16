@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.livekit.reactnative.LivekitReactNativeModule
+import com.twilio.audioswitch.AudioDevice
 
 /**
  * Keeps room audio (and the mic, for speakers) alive while the app is in the background,
@@ -93,6 +95,10 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
     fun callMode() {
         val audio = reactContext.getSystemService(AudioManager::class.java) ?: return
         if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
+        // Rooms play on the loudspeaker. Some phones lose that route along with the dropped call mode (voices move to the
+        // earpiece), so put back the output LiveKit picked: the speaker, unless a headset is plugged in or paired.
+        val lk = (reactContext.getNativeModule("LivekitReactNativeModule") as? LivekitReactNativeModule)?.audioManager ?: return
+        if (lk.selectedAudioDevice() is AudioDevice.Speakerphone) lk.enableSpeakerphone(true)
     }
 
     @ReactMethod

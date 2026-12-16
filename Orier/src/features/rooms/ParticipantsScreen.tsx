@@ -179,6 +179,7 @@ export const ParticipantsScreen: React.FC<Props> = ({ navigation, route }) => {
                     <SpeakerBadge
                       mic={m ?? 'off'}
                       handRaised={item.handRaised}
+                      host={item.role === 'host'}
                       size={18}
                     />
                   )}

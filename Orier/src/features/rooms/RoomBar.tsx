@@ -1,11 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { api } from '@services/api';
+import { api, type Card, type RoomMessage } from '@services/api';
 import { useRoomChannel, useSocketEvent } from '@services/socket';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { useThemeColors } from '@theme/useStyles';
+import { useAuthStore } from '../auth/authStore';
 import { exitRoom, setMic, useActiveRoom } from './roomSession';
 
 const isActive = (roomId: string) => roomId === useActiveRoom.getState().id;
@@ -16,6 +17,19 @@ export const RoomBar: React.FC<{ bottom: number; hidden: boolean }> = ({ bottom,
   const colors = useThemeColors();
   const { openRoom } = useAppNavigation();
   useRoomChannel(id);
+
+  // Chat that arrives while the room chat isn't open: the count on the room's chat button
+  useSocketEvent<{ roomId: string; message: RoomMessage }>('room.chat', e => {
+    const s = useActiveRoom.getState();
+    if (e.roomId === s.id && !s.chatOpen && e.message.user.id !== useAuthStore.getState().id)
+      useActiveRoom.setState({ unread: s.unread + 1 });
+  });
+  useSocketEvent<{ roomId: string; host: Card }>('room.host', e => {
+    if (!isActive(e.roomId) || e.host.id !== useAuthStore.getState().id) return;
+    const msg = 'The host left, so you’re the host of this room now';
+    if (Platform.OS === 'android') ToastAndroid.show(msg, ToastAndroid.LONG);
+    else infoDialog({ icon: 'crown-outline', title: msg });
+  });
 
   useSocketEvent<{ roomId: string; by: string }>('room.ended', e => {
     if (!isActive(e.roomId)) return;
@@ -88,6 +102,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
   },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#F0183C' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' },
   title: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
 });

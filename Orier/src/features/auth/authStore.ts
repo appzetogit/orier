@@ -27,7 +27,6 @@ export interface Profile {
   experiences: Experience[];
 }
 
-export type LegalDocKey = 'terms' | 'privacy';
 
 interface AuthState extends Profile {
   id: string;
@@ -35,9 +34,6 @@ interface AuthState extends Profile {
   connectionsCount: number;
   onboardingStep: OnboardingStep | null;
   isOnboarded: boolean;
-  /** Legal docs the user has opened; consent checkbox unlocks once both are here. */
-  viewedLegal: LegalDocKey[];
-  markLegalViewed: (doc: LegalDocKey) => void;
   /** Local-only draft fields (the phone number while signing in). */
   update: (patch: Partial<Profile>) => void;
   setMe: (me: Me) => void;
@@ -63,7 +59,7 @@ const emptyProfile: Profile = {
   photos: [],
   experiences: [],
 };
-const emptyAccount = { id: '', verified: false, connectionsCount: 0, onboardingStep: null, isOnboarded: false, viewedLegal: [] as LegalDocKey[] };
+const emptyAccount = { id: '', verified: false, connectionsCount: 0, onboardingStep: null, isOnboarded: false };
 
 /** "1995-04-12" → "12/04/1995" */
 const isoToDob = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '');
@@ -73,7 +69,6 @@ export const useAuthStore = create<AuthState>()(
     set => ({
       ...emptyProfile,
       ...emptyAccount,
-      markLegalViewed: doc => set(s => (s.viewedLegal.includes(doc) ? s : { viewedLegal: [...s.viewedLegal, doc] })),
       update: patch => set(patch),
       setMe: me =>
         set(s => ({

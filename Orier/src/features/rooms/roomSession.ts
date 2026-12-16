@@ -5,6 +5,7 @@ import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import { create } from 'zustand';
 import type { JoinedRoom } from '@services/api';
 import { confirmDialog, permissionDialog } from '@components/DialogHost';
+import { report } from '@services/diagnostics';
 
 export type MicState = 'speaking' | 'on' | 'off';
 
@@ -17,16 +18,25 @@ const audio = () => {
     room = new Room({ audioCaptureDefaults: { autoGainControl: false } });
     // Someone's voice starts playing: put back the call mode Android may have dropped while the room was quiet
     room.on(RoomEvent.TrackSubscribed, t => t.kind === Track.Kind.Audio && RoomAudio?.callMode());
+    // Audio lost while still in the room, for the admin's App diagnosis. Not: leaving (clears connectedTo first), signed in
+    // elsewhere, removed, or the room ending (LiveKit DisconnectReason 1, 2, 4, 5, 10)
+    room.on(RoomEvent.Disconnected, reason =>
+      connectedTo && ![1, 2, 4, 5, 10].includes(reason ?? 0) &&
+      report('audio', `Room audio disconnected (LiveKit reason ${reason ?? 0})`, { context: { roomId: connectedTo } }),
+    );
+    room.on(RoomEvent.MediaDevicesError, e => report('audio', `Microphone or speaker failed: ${e.message}`, { context: { roomId: connectedTo } }));
   }
   return room;
 };
 let connectedTo: string | null = null;
 
-/** Room you're in (null = none); `open` = the room screen is showing. */
-export const useActiveRoom = create<{ id: string | null; title: string; open: boolean }>(() => ({
+/** Room you're in (null = none); `open` = the room screen is showing; `unread` = chat messages since you last had the chat open. */
+export const useActiveRoom = create<{ id: string | null; title: string; open: boolean; chatOpen: boolean; unread: number }>(() => ({
   id: null,
   title: '',
   open: false,
+  chatOpen: false,
+  unread: 0,
 }));
 
 // Android foreground service (RoomAudioService.kt): audio and mic keep going with the app in the background
@@ -34,7 +44,7 @@ const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => voi
   NativeModules.RoomAudio;
 
 export async function enterRoom({ room, token, livekitUrl }: JoinedRoom) {
-  useActiveRoom.setState({ id: room.id, title: room.title });
+  useActiveRoom.setState(s => ({ id: room.id, title: room.title, unread: s.id === room.id ? s.unread : 0 }));
   if (connectedTo === room.id || !token || !livekitUrl) return;
   await leaveAudio();
   connectedTo = room.id;
@@ -43,6 +53,7 @@ export async function enterRoom({ room, token, livekitUrl }: JoinedRoom) {
     await audio().connect(livekitUrl, token);
     RoomAudio?.start(room.title, false);
   } catch (e) {
+    report('audio', `Couldn’t connect room audio: ${(e as Error).message}`, { stack: (e as Error).stack, context: { roomId: room.id } });
     // Forget the failed attempt so re-opening the room tries again
     await leaveAudio().catch(() => {});
     throw e;
@@ -65,7 +76,7 @@ export async function canJoin(id: string) {
 }
 
 export function exitRoom() {
-  useActiveRoom.setState({ id: null, title: '' });
+  useActiveRoom.setState({ id: null, title: '', unread: 0 });
   return leaveAudio();
 }
 

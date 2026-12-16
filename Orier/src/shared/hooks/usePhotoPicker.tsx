@@ -7,6 +7,7 @@ import {
   CameraOptions,
 } from 'react-native-image-picker';
 import { PhotoSourceSheet } from '../../features/auth/components/PhotoSourceSheet';
+import { AvatarCropper } from '@components/AvatarCropper';
 import { infoDialog, permissionDialog } from '@components/DialogHost';
 
 const OPTIONS: CameraOptions = {
@@ -33,11 +34,13 @@ const cameraAllowed = async () => {
 /**
  * Camera-or-gallery picker with the shared bottom sheet.
  * `open(onPicked)` shows the sheet; render `sheet` once in the screen.
+ * `camera`: front for profile selfies, back for photos sent in chat.
+ * `circle`: profile photos go through a move-and-scale step; onPicked gets the crop to upload with.
  */
-/** `camera`: front for profile selfies, back for photos sent in chat. */
-export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' = 'front') => {
+export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' = 'front', circle = false) => {
   const [visible, setVisible] = useState(false);
-  const callback = useRef<(uri: string) => void>(() => {});
+  const [cropping, setCropping] = useState<string | null>(null);
+  const callback = useRef<(uri: string, crop?: string) => void>(() => {});
 
   const handle = (res: ImagePickerResponse) => {
     if (res.didCancel) return;
@@ -49,15 +52,17 @@ export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' 
       });
     }
     const uri = res.assets?.[0]?.uri;
-    if (uri) callback.current(uri);
+    if (uri && circle) setCropping(uri);
+    else if (uri) callback.current(uri);
   };
 
-  const open = (onPicked: (uri: string) => void) => {
+  const open = (onPicked: (uri: string, crop?: string) => void) => {
     callback.current = onPicked;
     setVisible(true);
   };
 
   const sheet = (
+    <>
     <PhotoSourceSheet
       visible={visible}
       title={title}
@@ -70,6 +75,17 @@ export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' 
       }
       onClose={() => setVisible(false)}
     />
+    {circle && (
+      <AvatarCropper
+        uri={cropping}
+        onCancel={() => setCropping(null)}
+        onDone={(uri, crop) => {
+          setCropping(null);
+          callback.current(uri, crop);
+        }}
+      />
+    )}
+    </>
   );
 
   return { open, sheet };

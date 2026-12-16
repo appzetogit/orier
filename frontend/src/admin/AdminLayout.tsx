@@ -9,7 +9,7 @@ import { notifications } from '@mantine/notifications';
 import {
   IconAdjustmentsHorizontal, IconAlertTriangle, IconBroadcast, IconCalendarEvent, IconFileText, IconLayoutDashboard, IconLogout,
   IconHelpCircle, IconHash, IconLayoutBottombar, IconListNumbers, IconMicrophone, IconMicrophone2, IconMoon, IconSettings, IconShieldCheck,
-  IconSparkles, IconSun, IconTags, IconUsers,
+  IconSparkles, IconStethoscope, IconSun, IconTags, IconUsers,
 } from '@tabler/icons-react';
 import { Logo } from '../shared/Logo';
 import { LANDING_SECTIONS } from '../shared/landingContent';
@@ -44,6 +44,7 @@ const NAV = [
   {
     group: 'System',
     items: [
+      { to: '/admin/diagnostics', label: 'App diagnosis', icon: IconStethoscope },
       { to: '/admin/operations', label: 'Operations', icon: IconAdjustmentsHorizontal },
       { to: '/admin/settings', label: 'Settings', icon: IconSettings },
     ],

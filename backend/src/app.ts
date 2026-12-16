@@ -32,11 +32,13 @@ import rooms, { livekitWebhook } from './modules/rooms/routes.ts';
 import chat from './modules/chat/routes.ts';
 import notifications from './modules/notifications/routes.ts';
 import events from './modules/events/routes.ts';
+import diagnostics from './modules/diagnostics/routes.ts';
 import adminAuth from './modules/admin/auth.ts';
 import adminUsers from './modules/admin/users.ts';
 import adminRooms from './modules/admin/rooms.ts';
 import adminContent from './modules/admin/content.ts';
 import adminDashboard from './modules/admin/dashboard.ts';
+import adminDiagnostics from './modules/admin/diagnostics.ts';
 
 /** Maintenance switch + forced update for the mobile app (admin panel and public pages stay up). */
 async function appGate(req: FastifyRequest) {
@@ -116,11 +118,12 @@ export async function buildApp() {
     async (v1: FastifyInstance) => {
       await v1.register(content);
       await v1.register(livekitWebhook);
+      await v1.register(diagnostics);
       await v1.register(async gated => {
         gated.addHook('onRequest', appGate);
         for (const m of [auth, me, users, social, rooms, chat, notifications, events]) await gated.register(m);
       });
-      for (const m of [adminAuth, adminUsers, adminRooms, adminContent, adminDashboard]) await v1.register(m);
+      for (const m of [adminAuth, adminUsers, adminRooms, adminContent, adminDashboard, adminDiagnostics]) await v1.register(m);
     },
     { prefix: '/v1' },
   );

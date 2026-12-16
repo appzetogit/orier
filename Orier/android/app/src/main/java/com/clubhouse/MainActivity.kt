@@ -1,5 +1,6 @@
 package com.clubhouse
 
+import android.content.Context
 import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -11,6 +12,8 @@ class MainActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(null)
   }
+
+  override fun attachBaseContext(base: Context) = super.attachBaseContext(base.withFontScaleCap())
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule

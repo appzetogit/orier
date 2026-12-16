@@ -17,7 +17,11 @@ export const WorkDetailsScreen: React.FC<Props> = ({ navigation }) => {
   const { saving, save } = useSaveProfile();
 
   return (
-    <AuthScreen title="Let’s get to know you.">
+    <AuthScreen
+      title="Let’s get to know you."
+      // Optional step: Skip moves on without saving what was typed
+      onSkip={() => !saving && save({ step: 'photo' }, () => navigation.navigate('PhotoUpload'))}
+    >
       <View style={styles.form}>
         <Input
           label="Current Position"
