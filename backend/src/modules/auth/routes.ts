@@ -23,13 +23,15 @@ export default async function auth(fastify: FastifyInstance) {
 
   app.post('/auth/otp/send', { schema: { body: z.object({ phone: Phone }) } }, async (req, reply) => {
     const { phone } = req.body;
-    // 1 per minute matches the app's resend timer; hour/day caps stop SMS-pumping fraud
-    await limit(`otp:m:${phone}`, 1, 60, 'Wait a minute before asking for another code');
-    await limit(`otp:h:${phone}`, 5, 3600);
-    await limit(`otp:d:${phone}`, 10, 86400);
-    await limit(`otp:ip:${req.ip}`, 100, 3600); // per-IP stays loose: Indian carriers put thousands of phones behind one IP
-    // ponytail: no SMS_URL = fixed code 123456 so anyone can sign in as any number; set SMS_URL before launch
     const [fixedPhone, fixedCode] = config.FIXED_OTP?.split(':') ?? [];
+    // Send caps stop SMS-pumping fraud, so the fixed number (no SMS) skips them; wrong-code caps in verify still apply
+    if (phone !== fixedPhone) {
+      await limit(`otp:m:${phone}`, 1, 60, 'Wait a minute before asking for another code');
+      await limit(`otp:h:${phone}`, 5, 3600);
+      await limit(`otp:d:${phone}`, 10, 86400);
+      await limit(`otp:ip:${req.ip}`, 100, 3600); // per-IP stays loose: Indian carriers put thousands of phones behind one IP
+    }
+    // ponytail: no SMS_URL = fixed code 123456 so anyone can sign in as any number; set SMS_URL before launch
     const code = phone === fixedPhone ? fixedCode : config.SMS_URL || config.isTest ? String(randomInt(0, 1_000_000)).padStart(6, '0') : '123456';
     await redis.multi().set(`otp:${phone}`, hmac(phone, code).toString('base64'), 'EX', OTP_TTL).del(`otp:t:${phone}`).pfadd(`hll:${today()}:phones`, phone).exec();
     if (phone !== fixedPhone) await sendOtp(phone, code);
