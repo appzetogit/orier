@@ -16,8 +16,8 @@ import {
 } from '../components/AuthScreen';
 
 const OTP_LENGTH = 6;
-// Matches the server's 1-per-60s limit, counted from the server's side, so a resend at 0 never hits "wait a minute"
-const RESEND_SECONDS = 60;
+// 3 min, above the server's 1-per-60s limit, so a resend at 0 never hits "wait a minute"; codes live 5 min (OTP_TTL)
+const RESEND_SECONDS = 180;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'OtpVerify'>;
 
