@@ -29,9 +29,10 @@ export default async function auth(fastify: FastifyInstance) {
     await limit(`otp:d:${phone}`, 10, 86400);
     await limit(`otp:ip:${req.ip}`, 100, 3600); // per-IP stays loose: Indian carriers put thousands of phones behind one IP
     // ponytail: no SMS_URL = fixed code 123456 so anyone can sign in as any number; set SMS_URL before launch
-    const code = config.SMS_URL || config.isTest ? String(randomInt(0, 1_000_000)).padStart(6, '0') : '123456';
+    const [fixedPhone, fixedCode] = config.FIXED_OTP?.split(':') ?? [];
+    const code = phone === fixedPhone ? fixedCode : config.SMS_URL || config.isTest ? String(randomInt(0, 1_000_000)).padStart(6, '0') : '123456';
     await redis.multi().set(`otp:${phone}`, hmac(phone, code).toString('base64'), 'EX', OTP_TTL).del(`otp:t:${phone}`).pfadd(`hll:${today()}:phones`, phone).exec();
-    await sendOtp(phone, code);
+    if (phone !== fixedPhone) await sendOtp(phone, code);
     return reply.code(204).send();
   });
 
