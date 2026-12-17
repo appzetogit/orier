@@ -4,19 +4,32 @@ import { z } from 'zod';
 import { config } from '../../config.ts';
 import { C, uuid7 } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
-import { AppError, badRequest, forbidden, tooMany } from '../../lib/errors.ts';
+import { AppError, badRequest, forbidden, notFound, tooMany } from '../../lib/errors.ts';
 import { limit, today, typed } from '../../lib/util.ts';
 import { sendOtp } from '../../lib/sms.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { createSession, refreshSession, requireUser, revokeSession } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
 import { meById } from '../me/routes.ts';
-import { newUser } from '../users/service.ts';
+import { deleteAccount, newUser } from '../users/service.ts';
 
 // ponytail: India-only (the SMS provider is Indian); widen with the app's country picker
 const Phone = z.string().regex(/^\+91[6-9]\d{9}$/, 'Enter a valid Indian mobile number');
 const OTP_TTL = 300;
 const hmac = (phone: string, code: string) => createHmac('sha256', config.OTP_SECRET).update(`${phone}:${code}`).digest();
+
+/** Uses up the phone's code; wrong codes count toward the caps (5 per code, 10 an hour). */
+async function checkCode(phone: string, code: string) {
+  if (Number(await redis.get(`otp:f:${phone}`)) >= 10) throw tooMany('Too many wrong codes, try again in an hour');
+  const stored = await redis.get(`otp:${phone}`);
+  const ok = !!stored && timingSafeEqual(Buffer.from(stored, 'base64'), hmac(phone, code));
+  if (!ok) {
+    const [, , [, tries]] = (await redis.multi().incr(`otp:f:${phone}`).expire(`otp:f:${phone}`, 3600).incr(`otp:t:${phone}`).exec()) as [unknown, unknown, [null, number]];
+    if (tries >= 5) await redis.del(`otp:${phone}`); // 5 tries per code, then a new code is needed
+    throw badRequest(stored ? 'That code is wrong' : 'Code expired, ask for a new one', 'invalid_code');
+  }
+  await redis.del(`otp:${phone}`, `otp:t:${phone}`);
+}
 
 export default async function auth(fastify: FastifyInstance) {
   const app = typed(fastify);
@@ -43,15 +56,7 @@ export default async function auth(fastify: FastifyInstance) {
     { schema: { body: z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'ios']).optional() }) } },
     async req => {
       const { phone, code, platform } = req.body;
-      if (Number(await redis.get(`otp:f:${phone}`)) >= 10) throw tooMany('Too many wrong codes, try again in an hour');
-      const stored = await redis.get(`otp:${phone}`);
-      const ok = !!stored && timingSafeEqual(Buffer.from(stored, 'base64'), hmac(phone, code));
-      if (!ok) {
-        const [, , [, tries]] = (await redis.multi().incr(`otp:f:${phone}`).expire(`otp:f:${phone}`, 3600).incr(`otp:t:${phone}`).exec()) as [unknown, unknown, [null, number]];
-        if (tries >= 5) await redis.del(`otp:${phone}`); // 5 tries per code, then a new code is needed
-        throw badRequest(stored ? 'That code is wrong' : 'Code expired, ask for a new one', 'invalid_code');
-      }
-      await redis.del(`otp:${phone}`, `otp:t:${phone}`);
+      await checkCode(phone, code);
 
       const fields = { projection: { status: 1, suspendedUntil: 1 } };
       let user = await C.users.findOne({ phone }, fields);
@@ -72,6 +77,17 @@ export default async function auth(fastify: FastifyInstance) {
       return { ...(await createSession(user!._id, platform ?? null)), isNew, user: await meById(user!._id) };
     },
   );
+
+  // Web account deletion (orier.app/delete-account, the link Play asks for): same as Settings > Delete account, without the app
+  app.post('/auth/delete-account', { schema: { body: z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/) }) } }, async (req, reply) => {
+    const { phone, code } = req.body;
+    await checkCode(phone, code);
+    const user = await C.users.findOne({ phone }, { projection: { status: 1 } });
+    if (!user) throw notFound('There is no Orier account with this number');
+    if (user.status === 'banned') throw new AppError(403, 'banned', 'This account has been banned. Write to support to have it deleted');
+    await deleteAccount(user._id);
+    return reply.code(204).send();
+  });
 
   app.post('/auth/refresh', { schema: { body: z.object({ refreshToken: z.string().min(20).max(100) }) } }, async req => {
     await limit(`refresh:${req.ip}`, 60, 3600);

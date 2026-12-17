@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { api, login, member, newPhone } from './helpers.ts';
 import { smsOutbox } from '../src/lib/sms.ts';
-import { C } from '../src/lib/db.ts';
+import { C, uuid7 } from '../src/lib/db.ts';
+import { newUser } from '../src/modules/users/service.ts';
 
 describe('OTP sign-in', () => {
   test('new number signs up, same number signs back in', async () => {
@@ -21,6 +22,25 @@ describe('OTP sign-in', () => {
     expect(wrong.statusCode).toBe(400);
     expect((await api(null, 'POST', '/auth/otp/verify', { phone, code: otp })).statusCode).toBe(200);
     expect((await api(null, 'POST', '/auth/otp/verify', { phone, code: otp })).statusCode).toBe(400);
+  });
+
+  test('web account deletion: needs the right code, never creates an account', async () => {
+    const send = async (phone: string) => {
+      await api(null, 'POST', '/auth/otp/send', { phone });
+      return smsOutbox.findLast(s => s.phone === phone)!.otp;
+    };
+    const stranger = newPhone();
+    expect((await api(null, 'POST', '/auth/delete-account', { phone: stranger, code: await send(stranger) })).statusCode).toBe(404);
+    expect(await C.users.findOne({ phone: stranger })).toBeNull();
+
+    // An existing account (made directly: login() would use up this number's one send a minute)
+    const phone = newPhone();
+    const id = uuid7();
+    await C.users.insertOne(newUser(id, phone));
+    const otp = await send(phone);
+    expect((await api(null, 'POST', '/auth/delete-account', { phone, code: otp === '000000' ? '111111' : '000000' })).statusCode).toBe(400);
+    expect((await api(null, 'POST', '/auth/delete-account', { phone, code: otp })).statusCode).toBe(204);
+    expect((await C.users.findOne({ _id: id }))?.status).toBe('deleted');
   });
 
   test('bad phone format', async () => {

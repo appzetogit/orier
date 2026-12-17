@@ -30,6 +30,7 @@ const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
   { path: '/terms', element: <LegalPage doc="terms" /> },
   { path: '/privacy', element: <LegalPage doc="privacy" /> },
+  { path: '/delete-account', element: page(() => import('./landing/DeleteAccountPage')) },
   { path: '/admin/login', element: page(() => import('./admin/Login')) },
   {
     path: '/admin',
