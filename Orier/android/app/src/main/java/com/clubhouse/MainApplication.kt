@@ -32,6 +32,8 @@ class MainApplication : Application(), ReactApplication {
           add(RoomAudioPackage())
           // Phone details + crashes for the admin's App diagnosis page
           add(DiagnosticsPackage())
+          // Fills the OTP boxes from the incoming SMS
+          add(SmsOtpPackage())
         },
     )
   }

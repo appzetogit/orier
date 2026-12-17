@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet, NativeModules } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@navigation/types';
 import { lightColors } from '@theme/colors';
@@ -32,6 +32,22 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
   const [busy, setBusy] = useState(false);
   const keyboardOpen = useKeyboardOpen();
 
+  // Android: the OTP SMS fills the boxes after a one-tap system "Allow" (SmsOtpModule), then verifies
+  const listenForSms = () =>
+    NativeModules.SmsOtp?.listen().then((msg: string | null) => {
+      const otp = msg?.match(/\b\d{6}\b/)?.[0];
+      if (otp) {
+        setCode(otp);
+        verify(otp);
+      }
+    });
+
+  useEffect(() => {
+    listenForSms();
+    return () => NativeModules.SmsOtp?.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (!seconds) return;
     const t = setTimeout(() => setSeconds(s => s - 1), 1000);
@@ -47,16 +63,17 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
   const resend = () => {
     setCode('');
     setSeconds(RESEND_SECONDS);
+    listenForSms();
     api.sendOtp(countryCode + phone).catch(e => {
       setSeconds(0);
       showError(e, 'Couldn’t send the code');
     });
   };
 
-  const verify = async () => {
+  const verify = async (otp = code) => {
     setBusy(true);
     try {
-      const res = await api.verifyOtp(countryCode + phone, code);
+      const res = await api.verifyOtp(countryCode + phone, otp);
       await signIn(res);
       // Returning users go straight back to where they left off
       navigation.reset({ index: 0, routes: [{ name: routeFor(res.user.onboardingStep) }] });
@@ -136,7 +153,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
       <NextButton
         disabled={code.length !== OTP_LENGTH || busy}
         isLoading={busy}
-        onPress={verify}
+        onPress={() => verify()}
         style={keyboardOpen && styles.nextInline}
       />
     </AuthScreen>
