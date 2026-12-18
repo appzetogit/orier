@@ -25,6 +25,8 @@ const stageFull = async (roomId: string) =>
 const setMember = async (roomId: string, userId: string, where: object, set: object) =>
   (await C.participants.updateOne({ _id: memberId(roomId, userId), leftAt: null, ...where }, { $set: set })).matchedCount > 0;
 
+const BACK_MS = 15_000; // how long someone who dropped out of the audio has to come back
+
 type RoomMessage = { _id: string; userId: string; text: string; likes: number; createdAt: Date };
 
 /** Room chat messages as the app draws them. */
@@ -312,7 +314,12 @@ export async function livekitWebhook(app: FastifyInstance) {
     const roomId = ev.room?.name;
     if (roomId && /^[0-9a-f-]{36}$/.test(roomId)) {
       const who = ev.participant?.identity;
-      if (ev.event === 'participant_left' && who && !(await inAudio(roomId, who))) await leaveRoom(roomId, who, 'dropped');
+      // A network blip ends with them back in seconds: only someone still gone after that has left (a host would lose the room).
+      // ponytail: in-memory timer, a restart in those seconds leaves them listed until the audio room closes
+      if (ev.event === 'participant_left' && who)
+        setTimeout(() => {
+          inAudio(roomId, who).then(back => back || leaveRoom(roomId, who, 'dropped')).catch(err => req.log.error(err));
+        }, BACK_MS);
       // Their token only allows speaking if they were on stage when they joined. A reconnect after being moved on stage, or a
       // stage grant sent before their audio had connected, leaves them unable to speak: grant it again from the room's state
       if (ev.event === 'participant_joined' && who && !ev.participant?.permission?.canPublish && ['host', 'speaker'].includes((await roleIn(roomId, who)) ?? ''))

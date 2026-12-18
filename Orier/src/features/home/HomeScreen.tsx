@@ -317,14 +317,31 @@ export const PeopleRow: React.FC<{ people: Person[]; onEnd?: () => void }> = ({
   );
 };
 
-export const PersonCard: React.FC<{ person: Person }> = ({ person }) => {
+/** Three to a line, the rest below. */
+export const PeopleGrid: React.FC<{ people: Person[] }> = ({ people }) => {
+  const styles = useStyles(getStyles);
+  const { width } = useWindowDimensions();
+  const cardW = Math.floor((width - H_PAD * 2 - CARD_GAP * 2) / 3);
+  return (
+    <View style={styles.grid}>
+      {people.map(p => (
+        <PersonCard key={p.id} person={p} cardW={cardW} />
+      ))}
+    </View>
+  );
+};
+
+export const PersonCard: React.FC<{ person: Person; cardW?: number }> = ({
+  person,
+  cardW: gridW,
+}) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
   const { openProfile, messageUser } = useAppNavigation();
   const conn = useConnection(person.id, person.connection);
 
-  const cardW = (width - H_PAD - CARD_GAP * 3) / VISIBLE_CARDS;
+  const cardW = gridW ?? (width - H_PAD - CARD_GAP * 3) / VISIBLE_CARDS;
   const avatar = Math.round(cardW * 0.5);
   const onConnect =
     conn.state === 'none'
@@ -647,6 +664,12 @@ const getStyles = (colors: typeof lightColors) =>
     },
 
     // People
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingHorizontal: H_PAD,
+      gap: CARD_GAP,
+    },
     personCard: {
       alignItems: 'center',
       backgroundColor: colors.card,

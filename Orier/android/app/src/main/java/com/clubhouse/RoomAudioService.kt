@@ -19,9 +19,12 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import com.livekit.reactnative.LivekitReactNativeModule
 import com.twilio.audioswitch.AudioDevice
 import io.livekit.reactnative.webrtc.WebRTCModuleOptions
@@ -87,6 +90,7 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
     private val audio = reactContext.getSystemService(AudioManager::class.java)
     private var watching = false
     private var onCall = false
+    private var aliveTask = 0 // keeps JS timers running behind other screens, see index.js
     private val check = Runnable { checkCall() }
     // Some app started or stopped recording. Wait a moment: our own recorder shows up here just before micOpen is set
     private val recordings = object : AudioManager.AudioRecordingCallback() {
@@ -122,11 +126,14 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
         main.post {
             if (on == watching) return@post
             watching = on
+            val tasks = HeadlessJsTaskContext.getInstance(reactContext)
             if (on) {
+                aliveTask = tasks.startTask(HeadlessJsTaskConfig("RoomAlive", Arguments.createMap(), 0, true))
                 audio.registerAudioRecordingCallback(recordings, main)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.addOnModeChangedListener(ContextCompat.getMainExecutor(reactContext), modes)
                 checkIn(300)
             } else {
+                tasks.finishTask(aliveTask)
                 audio.unregisterAudioRecordingCallback(recordings)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.removeOnModeChangedListener(modes)
                 main.removeCallbacks(check)

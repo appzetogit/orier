@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
-import { PeopleRow, PersonCard, useEveryone } from '../home/HomeScreen';
+import { PeopleGrid, useEveryone } from '../home/HomeScreen';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -136,23 +136,7 @@ export const ExploreScreen: React.FC = () => {
         {!active.data ? (
           <QueryState error={active.error} onRetry={active.refetch} />
         ) : searching ? (
-          <>
-            <View style={styles.grid}>
-              {people.map(p => (
-                <PersonCard key={p.id} person={p} />
-              ))}
-            </View>
-            {results.hasNextPage && (
-              <Button
-                title="Show more"
-                variant="outline"
-                size="sm"
-                onPress={() => results.fetchNextPage()}
-                isLoading={results.isFetchingNextPage}
-                style={styles.more}
-              />
-            )}
-          </>
+          <PeopleGrid people={people} />
         ) : (
           <>
             {nearby && (
@@ -160,19 +144,26 @@ export const ExploreScreen: React.FC = () => {
                 <Text style={[styles.pad, styles.rowTitle]}>
                   {nearby.title}
                 </Text>
-                <PeopleRow people={nearby.people} />
+                <PeopleGrid people={nearby.people} />
               </>
             )}
             {everyone.people.length > 0 && (
               <>
                 <Text style={[styles.pad, styles.rowTitle]}>New on Orier</Text>
-                <PeopleRow
-                  people={everyone.people}
-                  onEnd={everyone.loadMore}
-                />
+                <PeopleGrid people={everyone.people} />
               </>
             )}
           </>
+        )}
+        {active.hasNextPage && (
+          <Button
+            title="Show more"
+            variant="outline"
+            size="sm"
+            onPress={() => active.fetchNextPage()}
+            isLoading={active.isFetchingNextPage}
+            style={styles.more}
+          />
         )}
 
         {!searching && everyone.data && !everyone.people.length && (
@@ -216,12 +207,6 @@ const getStyles = (colors: typeof lightColors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: 32 },
     pad: { paddingHorizontal: 20 },
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      paddingHorizontal: 20,
-      gap: 10,
-    },
     more: { alignSelf: 'center', marginTop: 16 },
 
     searchRow: {

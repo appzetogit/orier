@@ -97,7 +97,7 @@ export async function joinRoom(roomId: string, user: AuthUser) {
       { $inc: { listeners: 1 } },
     );
     if (!seat.modifiedCount) throw new AppError(409, 'room_full', 'This room is full right now. Try again in a bit.');
-    await leaveAll(user.id);
+    await leaveAll(user.id, roomId); // not this one: a second join running alongside may already have let them in
   }
 
   // Atomic: only a fresh (re)join wins, so double taps can't count someone twice
@@ -191,8 +191,8 @@ async function listHost(roomId: string, from: string, to: string) {
     toRoom(roomId, 'room.host', { roomId, host: (await cards([to]))(to) });
 }
 
-export async function leaveAll(userId: string) {
-  const rows = await C.participants.find({ userId, leftAt: null }, { projection: { roomId: 1 } }).toArray();
+export async function leaveAll(userId: string, except?: string) {
+  const rows = await C.participants.find({ userId, leftAt: null, ...(except && { roomId: { $ne: except } }) }, { projection: { roomId: 1 } }).toArray();
   for (const r of rows) await leaveRoom(r.roomId, userId);
 }
 

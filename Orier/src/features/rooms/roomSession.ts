@@ -7,6 +7,8 @@ import { api, type JoinedRoom } from '@services/api';
 import type { ApiError } from '@services/apiClient';
 import { confirmDialog, permissionDialog } from '@components/DialogHost';
 import { report } from '@services/diagnostics';
+import { queryClient } from '@services/queryClient';
+import { getSocket } from '@services/socket';
 
 export type MicState = 'speaking' | 'on' | 'off';
 
@@ -19,6 +21,18 @@ const audio = () => {
     room = new Room({ audioCaptureDefaults: { autoGainControl: false } });
     // Someone's voice starts playing: put back the call mode Android may have dropped while the room was quiet
     room.on(RoomEvent.TrackSubscribed, t => t.kind === Track.Kind.Audio && RoomAudio?.callMode());
+    // Back after a long network loss: the server took us out of the room meanwhile, so go back in (changes nothing if it didn't)
+    room.on(RoomEvent.Reconnected, async () => {
+      const id = connectedTo;
+      if (!id) return;
+      try {
+        const { room: detail } = await api.joinRoom(id);
+        getSocket()?.emit('room.subscribe', id);
+        queryClient.setQueryData(['room', id], old => old && detail);
+      } catch (e) {
+        if ([403, 404].includes((e as ApiError).status ?? 0)) exitRoom(); // removed, or the room ended
+      }
+    });
     // Audio lost while still in the room, for the admin's App diagnosis. Not: leaving (clears connectedTo first), signed in
     // elsewhere, removed, or the room ending (LiveKit DisconnectReason 1, 2, 4, 5, 10)
     room.on(RoomEvent.Disconnected, reason =>
