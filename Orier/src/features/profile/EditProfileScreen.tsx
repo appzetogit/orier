@@ -1,6 +1,7 @@
 import FastImage from '@components/FastImage';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   View,
   Text,
   TextInput,
@@ -16,16 +17,17 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Button } from '@components/Button';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { ProfileStackParamList } from '@navigation/types';
 import { usePhotoPicker } from '@hooks/usePhotoPicker';
 import { useAuthStore, Experience, Profile } from '../auth/authStore';
 import { dateToDob, dobToDate } from '../auth/dob';
-import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
-import { api } from '@services/api';
-import { useSaveProfile } from '../auth/session';
+import { confirmDialog, showError } from '@components/DialogHost';
+import { api, type MePatch } from '@services/api';
+import type { ApiError } from '@services/apiClient';
+import { queryClient } from '@services/queryClient';
+import { applyMe } from '../auth/session';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'EditProfile'>;
 
@@ -60,26 +62,125 @@ type Draft = Pick<
   | 'avatarUri'
 >;
 
+type Key = keyof Draft;
+type TextKey = { [K in Key]: Draft[K] extends string ? K : never }[Key];
+
+/** One field, the way the server stores it. */
+const toPatch = (d: Draft, k: Key): MePatch => {
+  if (k === 'fullName') return { fullName: d.fullName.trim() };
+  if (k === 'avatarUri') return { avatarUrl: d.avatarUri };
+  // Links and experience cards that are still empty aren't saved
+  if (k === 'extraLinks')
+    return { extraLinks: d.extraLinks.filter(l => l.trim()) };
+  if (k === 'experiences')
+    return {
+      experiences: d.experiences.filter(
+        x => x.title.trim() || x.company.trim(),
+      ),
+    };
+  return { [k]: d[k] };
+};
+const unsaved = (d: Draft, saved: Draft) =>
+  (Object.keys(d) as Key[]).filter(
+    k => JSON.stringify(toPatch(d, k)) !== JSON.stringify(toPatch(saved, k)),
+  );
+
+/** Saves a moment after each change. One request per field, so one bad link doesn't hold back the rest. */
+function useAutoSave(initial: () => Draft) {
+  const [d, setD] = useState(initial);
+  const draft = useRef(d);
+  const saved = useRef(d);
+  const running = useRef<Promise<void> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
+
+  const set = (patch: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => {
+    const x = draft.current;
+    draft.current = {
+      ...x,
+      ...(typeof patch === 'function' ? patch(x) : patch),
+    };
+    setD(draft.current);
+  };
+
+  const run = async () => {
+    const refused = new Map<Key, { d: Draft; message: string }>();
+    let failed = false;
+    while (!failed) {
+      const now = draft.current;
+      const key = unsaved(now, saved.current).find(k => {
+        const r = refused.get(k);
+        return !r || r.d[k] !== now[k]; // refused, and not edited since
+      });
+      if (!key) break;
+      setSaving(true);
+      try {
+        applyMe(await api.updateMe(toPatch(now, key)));
+        saved.current = { ...saved.current, [key]: now[key] };
+        refused.delete(key);
+      } catch (e) {
+        const { status, message } = e as ApiError;
+        if (status === 400) refused.set(key, { d: now, message });
+        else failed = true; // no network, server down: tried again below
+      }
+    }
+    setErrors(
+      Object.fromEntries([...refused].map(([k, r]) => [k, r.message])),
+    );
+    setOffline(failed);
+    setSaving(false);
+  };
+  const saveNow = () =>
+    (running.current ??= run().finally(() => {
+      running.current = null;
+    }));
+
+  useEffect(() => {
+    const t = setTimeout(saveNow, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d]);
+  useEffect(() => {
+    if (!offline) return;
+    const t = setInterval(saveNow, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offline]);
+  // Timers stop in the background: save before the app goes there
+  useEffect(() => {
+    const s = AppState.addEventListener('change', state => {
+      if (state !== 'active') saveNow();
+    });
+    return () => s.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return {
+    d,
+    set,
+    errors,
+    saveNow,
+    isDirty: () => unsaved(draft.current, saved.current).length > 0,
+    status: offline
+      ? 'Not saved yet, check your internet'
+      : saving
+      ? 'Saving…'
+      : Object.keys(errors).length
+      ? 'Some changes aren’t saved'
+      : unsaved(d, saved.current).length
+      ? 'Saving…'
+      : 'All changes saved',
+  };
+}
+
 export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const store = useAuthStore();
   const picker = usePhotoPicker();
   const avatarPicker = usePhotoPicker('Change photo', 'front', true);
-  const { saving, save: saveMe } = useSaveProfile();
-  const [uploading, setUploading] = useState(false);
-  // Uploaded straight after cropping, so the preview here is exactly what people will see
-  const pickAvatar = () =>
-    avatarPicker.open((uri, crop) => {
-      setUploading(true);
-      api
-        .upload(uri, 'avatar', crop)
-        .then(avatarUri => set({ avatarUri }))
-        .catch(e => showError(e, 'Couldn’t upload your photo'))
-        .finally(() => setUploading(false));
-    });
-
-  const [d, setD] = useState<Draft>(() => ({
+  const { d, set, errors, saveNow, isDirty, status } = useAutoSave(() => ({
     fullName: store.fullName,
     position: store.position,
     company: store.company,
@@ -96,38 +197,103 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       : [newExperience()],
     avatarUri: store.avatarUri,
   }));
-  // Back / swipe with unsaved edits asks first instead of silently dropping them
-  const dirty = useRef(false);
-  const set = (patch: Partial<Draft>) => {
-    dirty.current = true;
-    setD(x => ({ ...x, ...patch }));
+  const text = (k: TextKey) => ({
+    value: d[k],
+    onChangeText: (t: string) => set({ [k]: t }),
+    error: errors[k],
+  });
+
+  // Uploaded straight after picking, so the preview here is exactly what people will see
+  const [uploading, setUploading] = useState(false);
+  const upload = useRef<Promise<void> | null>(null);
+  const addUpload = (
+    file: Promise<string>,
+    put: (url: string, x: Draft) => Partial<Draft>,
+  ) => {
+    setUploading(true);
+    upload.current = file
+      .then(url => set(x => put(url, x)))
+      .catch(e => showError(e, 'Couldn’t upload your photo'))
+      .finally(() => {
+        upload.current = null;
+        setUploading(false);
+      });
   };
+  const pickAvatar = () =>
+    avatarPicker.open((uri, crop) =>
+      addUpload(api.upload(uri, 'avatar', crop), avatarUri => ({ avatarUri })),
+    );
+
+  /** Waits for what's still being saved, but not for long: a dead network shouldn't hold anyone here. */
+  const settle = () =>
+    Promise.race([
+      Promise.resolve(upload.current).then(saveNow),
+      new Promise<void>(r => setTimeout(r, 4000)),
+    ]);
+
+  const preview = async () => {
+    await settle();
+    queryClient.removeQueries({ queryKey: ['profile', store.id] });
+    navigation.navigate('UserProfile', {
+      person: { id: store.id, name: d.fullName, avatar: d.avatarUri },
+    });
+  };
+  // Leaving right after typing finishes the save first, and asks only if something couldn't be saved
+  const leaving = useRef<'no' | 'asking' | 'yes'>('no');
   useEffect(
     () =>
-      navigation.addListener('beforeRemove', e => {
-        if (!dirty.current) return;
+      navigation.addListener('beforeRemove', async e => {
+        const busy = () => isDirty() || !!upload.current;
+        if (leaving.current === 'yes' || !busy()) return;
         e.preventDefault();
-        confirmDialog({
-          icon: 'alert-outline',
-          title: 'Discard changes?',
-          message: 'Your edits haven’t been saved.',
-          confirmLabel: 'Discard',
-          cancelLabel: 'Keep editing',
-          destructive: true,
-        }).then(ok => {
-          if (!ok) return;
-          dirty.current = false;
-          navigation.dispatch(e.data.action);
-        });
+        if (leaving.current === 'asking') return;
+        leaving.current = 'asking';
+        await settle();
+        const ok =
+          !busy() ||
+          (await confirmDialog({
+            icon: 'alert-outline',
+            title: 'Leave without saving?',
+            message: 'Some of your changes aren’t saved yet.',
+            confirmLabel: 'Leave',
+            cancelLabel: 'Keep editing',
+            destructive: true,
+          }));
+        leaving.current = ok ? 'yes' : 'no';
+        if (ok) navigation.dispatch(e.data.action);
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [navigation],
   );
   const setExp = (id: string, patch: Partial<Experience>) =>
-    set({
-      experiences: d.experiences.map(x =>
+    set(s => ({
+      experiences: s.experiences.map(x =>
         x.id === id ? { ...x, ...patch } : x,
       ),
+    }));
+  const removeExp = async (x: Experience) => {
+    const ok =
+      !(x.title.trim() || x.company.trim()) ||
+      (await confirmDialog({
+        icon: 'briefcase-remove-outline',
+        title: 'Remove this experience?',
+        message: 'It will be removed from your profile.',
+        confirmLabel: 'Remove',
+        destructive: true,
+      }));
+    if (ok)
+      set(s => ({ experiences: s.experiences.filter(e => e.id !== x.id) }));
+  };
+  const removeAvatar = async () => {
+    const ok = await confirmDialog({
+      icon: 'image-remove',
+      title: 'Remove your photo?',
+      message: 'It will be removed from your profile.',
+      confirmLabel: 'Remove',
+      destructive: true,
     });
+    if (ok) set({ avatarUri: null });
+  };
 
   const pickDate = (
     x: { id: string; start: string; end: string },
@@ -146,50 +312,6 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     });
   };
 
-  const save = async () => {
-    if (!d.fullName.trim()) {
-      return infoDialog({
-        icon: 'account-alert-outline',
-        title: 'Full name is required',
-        message: 'Add your name so people can recognize you.',
-      });
-    }
-    // Drop experience cards left completely empty
-    const experiences = d.experiences.filter(
-      x => x.title.trim() || x.company.trim(),
-    );
-    // Newly picked photos are still local files: upload them, keep the rest
-    const { avatarUri, ...fields } = d;
-    setUploading(true);
-    const upload = (uri: string | null, kind: 'avatar' | 'photo') =>
-      !uri || uri.startsWith('http') ? uri : api.upload(uri, kind);
-    const urls = await Promise.all([
-      upload(avatarUri, 'avatar'),
-      ...d.photos.map(p => upload(p, 'photo')),
-    ])
-      .catch(e => {
-        showError(e, 'Couldn’t upload a photo');
-        return null;
-      })
-      .finally(() => setUploading(false));
-    if (!urls) return;
-    const [avatarUrl, ...photos] = urls;
-    saveMe(
-      {
-        ...fields,
-        fullName: d.fullName.trim(),
-        avatarUrl,
-        photos: photos as string[],
-        experiences,
-        extraLinks: d.extraLinks.filter(Boolean),
-      },
-      () => {
-        dirty.current = false;
-        navigation.goBack();
-      },
-    );
-  };
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
@@ -202,7 +324,22 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         >
           <Icon name="arrow-back" size={20} color={colors.text} />
         </Pressable>
-        <Text style={styles.headerTitle}>Edit Profile</Text>
+        <View style={styles.flex}>
+          <Text style={styles.headerTitle}>Edit Profile</Text>
+          <Text style={styles.status} accessibilityLiveRegion="polite">
+            {uploading ? 'Uploading photo…' : status}
+          </Text>
+        </View>
+        <Pressable
+          onPress={preview}
+          style={styles.preview}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Preview profile"
+        >
+          <Icon name="eye-outline" size={16} color={colors.primary} />
+          <Text style={styles.previewText}>Preview</Text>
+        </Pressable>
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
@@ -232,8 +369,13 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.flex}>
               <View style={styles.photoBtns}>
                 <Pressable
-                  style={[styles.smallBtn, styles.smallPrimary]}
+                  style={[
+                    styles.smallBtn,
+                    styles.smallPrimary,
+                    uploading && styles.disabled,
+                  ]}
                   onPress={pickAvatar}
+                  disabled={uploading}
                   accessibilityRole="button"
                 >
                   <MCIcon name="camera-outline" size={14} color="#FFFFFF" />
@@ -246,7 +388,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     !d.avatarUri && styles.disabled,
                   ]}
                   disabled={!d.avatarUri}
-                  onPress={() => set({ avatarUri: null })}
+                  onPress={removeAvatar}
                   accessibilityRole="button"
                 >
                   <MCIcon
@@ -268,8 +410,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="account-outline" text="Full Name" required />
           <Field
-            value={d.fullName}
-            onChangeText={t => set({ fullName: t })}
+            {...text('fullName')}
             maxLength={60}
             placeholder="Your full name"
           />
@@ -278,8 +419,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.flex}>
               <Label icon="briefcase-outline" text="Current work" />
               <Field
-                value={d.position}
-                onChangeText={t => set({ position: t })}
+                {...text('position')}
                 maxLength={80}
                 placeholder="Product Designer"
               />
@@ -287,8 +427,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.flex}>
               <Label icon="office-building-outline" text="Current company" />
               <Field
-                value={d.company}
-                onChangeText={t => set({ company: t })}
+                {...text('company')}
                 maxLength={80}
                 placeholder="Google"
               />
@@ -297,16 +436,14 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="map-marker-outline" text="Location" />
           <Field
-            value={d.location}
-            onChangeText={t => set({ location: t })}
+            {...text('location')}
             maxLength={80}
             placeholder="City, Country"
           />
 
           <Label icon="linkedin" text="LinkedIn" />
           <Field
-            value={d.linkedin}
-            onChangeText={t => set({ linkedin: t })}
+            {...text('linkedin')}
             placeholder="linkedin.com/in/username"
             autoCapitalize="none"
             keyboardType="url"
@@ -314,8 +451,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="instagram" text="Instagram" />
           <Field
-            value={d.instagram}
-            onChangeText={t => set({ instagram: t })}
+            {...text('instagram')}
             placeholder="instagram.com/username"
             autoCapitalize="none"
             keyboardType="url"
@@ -346,6 +482,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               </Pressable>
             </View>
           ))}
+          <FieldError text={errors.extraLinks} />
           {d.extraLinks.length < 5 && ( // backend caps extraLinks at 5
             <AddRow
               text="Add Link"
@@ -355,8 +492,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="text-box-outline" text="Bio" />
           <Field
-            value={d.bio}
-            onChangeText={t => set({ bio: t })}
+            {...text('bio')}
             placeholder="A short intro"
             multiline
             maxLength={LONG_MAX}
@@ -365,8 +501,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="web" text="Website" />
           <Field
-            value={d.website}
-            onChangeText={t => set({ website: t })}
+            {...text('website')}
             placeholder="yourwebsite.com"
             autoCapitalize="none"
             keyboardType="url"
@@ -374,8 +509,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
 
           <Label icon="text-box-outline" text="About" />
           <Field
-            value={d.about}
-            onChangeText={t => set({ about: t })}
+            {...text('about')}
             placeholder="Tell people about your work"
             multiline
             tall
@@ -392,11 +526,12 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.thumbEdit}
                   onPress={() =>
                     picker.open(u =>
-                      set({
-                        photos: d.photos.map((p, j) => (j === i ? u : p)),
-                      }),
+                      addUpload(api.upload(u, 'photo'), (url, x) => ({
+                        photos: x.photos.map(p => (p === uri ? url : p)),
+                      })),
                     )
                   }
+                  disabled={uploading}
                   hitSlop={6}
                   accessibilityLabel="Replace photo"
                 >
@@ -408,12 +543,12 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                     const ok = await confirmDialog({
                       icon: 'image-remove',
                       title: 'Remove this photo?',
-                      message:
-                        'It will be removed from your profile when you save.',
+                      message: 'It will be removed from your profile.',
                       confirmLabel: 'Remove',
                       destructive: true,
                     });
-                    if (ok) set({ photos: d.photos.filter((_, j) => j !== i) });
+                    if (ok)
+                      set(x => ({ photos: x.photos.filter(p => p !== uri) }));
                   }}
                   hitSlop={6}
                   accessibilityLabel="Remove photo"
@@ -426,13 +561,20 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               <Pressable
                 style={styles.addPhoto}
                 onPress={() =>
-                  picker.open(u => set({ photos: [...d.photos, u] }))
+                  picker.open(u =>
+                    addUpload(api.upload(u, 'photo'), (url, x) => ({
+                      photos: [...x.photos, url],
+                    })),
+                  )
                 }
+                disabled={uploading}
                 accessibilityRole="button"
                 accessibilityLabel="Add photos"
               >
                 <Icon name="add" size={24} color={colors.textMuted} />
-                <Text style={styles.addPhotoText}>Add Photos</Text>
+                <Text style={styles.addPhotoText}>
+                  {uploading ? 'Uploading…' : 'Add Photos'}
+                </Text>
               </Pressable>
             )}
           </View>
@@ -443,11 +585,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               {d.experiences.length > 1 && (
                 <Pressable
                   style={styles.expRemove}
-                  onPress={() =>
-                    set({
-                      experiences: d.experiences.filter(e => e.id !== x.id),
-                    })
-                  }
+                  onPress={() => removeExp(x)}
                   hitSlop={8}
                   accessibilityLabel="Remove experience"
                 >
@@ -508,18 +646,12 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
           ))}
+          <FieldError text={errors.experiences} />
           <AddRow
             text="Add more experience."
             onPress={() =>
               set({ experiences: [...d.experiences, newExperience()] })
             }
-          />
-
-          <Button
-            title="Save Changes"
-            onPress={save}
-            isLoading={uploading || saving}
-            style={styles.save}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -563,12 +695,24 @@ const MiniLabel: React.FC<{ icon: string; text: string }> = ({
   );
 };
 
+const FieldError: React.FC<{ text?: string }> = ({ text }) => {
+  const styles = useStyles(getStyles);
+  return text ? <Text style={styles.errorText}>{text}</Text> : null;
+};
+
 const Field: React.FC<
-  TextInputProps & { small?: boolean; tall?: boolean; counter?: boolean }
+  TextInputProps & {
+    small?: boolean;
+    tall?: boolean;
+    counter?: boolean;
+    /** Why it couldn't be saved. */
+    error?: string;
+  }
 > = ({
   small,
   tall,
   counter,
+  error,
   multiline,
   maxLength,
   value = '',
@@ -598,6 +742,7 @@ const Field: React.FC<
               ? styles.textareaSmall
               : styles.textarea),
           focused && styles.inputFocused,
+          !!error && styles.inputError,
           style,
         ]}
       />
@@ -606,6 +751,7 @@ const Field: React.FC<
           {value.length}/{maxLength}
         </Text>
       )}
+      <FieldError text={error} />
     </View>
   );
 };
@@ -681,6 +827,18 @@ const getStyles = (colors: typeof lightColors) =>
       elevation: 2,
     },
     headerTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+    status: { marginTop: 1, fontSize: 11, color: colors.textSecondary },
+    preview: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      height: 34,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.primary,
+    },
+    previewText: { fontSize: 13, fontWeight: '600', color: colors.primary },
     scroll: { paddingHorizontal: 16, paddingBottom: 32 },
     row: { flexDirection: 'row', gap: 10 },
     disabled: { opacity: 0.5 },
@@ -728,6 +886,8 @@ const getStyles = (colors: typeof lightColors) =>
     textareaTall: { height: 140, paddingTop: 12 },
     textareaSmall: { height: 64, paddingTop: 8 },
     inputFocused: { borderColor: colors.primary },
+    inputError: { borderColor: colors.error },
+    errorText: { marginTop: 4, fontSize: 11, color: colors.error },
     counter: {
       alignSelf: 'flex-end',
       marginTop: 4,
@@ -866,6 +1026,4 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'space-between',
     },
     dateText: { fontSize: 12, color: colors.text },
-
-    save: { marginTop: 24 },
   });

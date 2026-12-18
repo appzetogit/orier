@@ -71,6 +71,7 @@ const ProfileTab: React.FC = () => (
   <ProfileStack.Navigator screenOptions={{ headerShown: false }}>
     <ProfileStack.Screen name="MyProfile" component={MyProfileScreen} />
     <ProfileStack.Screen name="EditProfile" component={EditProfileScreen} />
+    <ProfileStack.Screen name="UserProfile" component={UserProfileScreen} />
   </ProfileStack.Navigator>
 );
 

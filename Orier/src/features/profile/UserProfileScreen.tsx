@@ -23,6 +23,7 @@ import { useAppNavigation } from '@navigation/useAppNavigation';
 import { api, type Profile } from '@services/api';
 import { ProfileView } from './ProfileView';
 import { useConnection } from './useConnection';
+import { useAuthStore } from '../auth/authStore';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'UserProfile'>;
@@ -65,6 +66,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
   const { messageUser } = useAppNavigation();
   const { id, name } = profile;
   const conn = useConnection(id, profile.connection);
+  const preview = useAuthStore(s => s.id) === id; // my own profile, as others see it: the buttons only show
   const [opening, setOpening] = useState(false);
   const [menuAt, setMenuAt] = useState<{ top: number; right: number } | null>(
     null,
@@ -190,10 +192,13 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
 
   return (
     <View ref={rootRef} style={styles.flex} collapsable={false}>
+      {preview && (
+        <Text style={styles.preview}>This is how others see your profile</Text>
+      )}
       <ProfileView
         profile={profile}
         avatarBadge="online"
-        showMutuals
+        showMutuals={!preview}
         actions={
           <>
             {conn.state !== 'connected' && (
@@ -203,7 +208,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
                   primary ? styles.primary : styles.requested,
                 ]}
                 onPress={onConnectPress}
-                disabled={conn.busy}
+                disabled={preview || conn.busy}
                 accessibilityRole="button"
                 accessibilityLabel={
                   conn.state === 'none'
@@ -240,7 +245,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
                 conn.state === 'connected' && styles.grow,
               ]}
               onPress={message}
-              disabled={opening}
+              disabled={preview || opening}
               accessibilityRole="button"
             >
               <MCIcon name="message-outline" size={18} color={colors.text} />
@@ -250,6 +255,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
               ref={moreRef}
               collapsable={false}
               onPress={openMenu}
+              disabled={preview}
               style={styles.more}
               accessibilityRole="button"
               accessibilityLabel="More options"
@@ -274,6 +280,12 @@ const getStyles = (colors: typeof lightColors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     flex: { flex: 1 },
+    preview: {
+      textAlign: 'center',
+      marginBottom: 8,
+      fontSize: 13,
+      color: colors.textSecondary,
+    },
     btn: {
       flex: 1,
       height: 44,

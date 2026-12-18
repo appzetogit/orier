@@ -44,4 +44,6 @@ export type ChatStackParamList = {
 export type ProfileStackParamList = {
   MyProfile: undefined;
   EditProfile: undefined;
+  /** Preview of my own profile, as others see it. */
+  UserProfile: { person: PersonRef };
 };

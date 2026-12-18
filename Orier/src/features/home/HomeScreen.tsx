@@ -507,8 +507,7 @@ export const RoomCard: React.FC<{ room: LiveRoom }> = ({ room }) => {
       </View>
       <View style={styles.metaRow}>
         <Icon name="people" size={12} color={colors.primary} />
-        <Text style={styles.publicText}>{room.host.name}</Text>
-        <VerifiedBadge on={room.host.verified} size={12} />
+        <Text style={styles.publicText}>Public</Text>
         <View style={styles.greenDot} />
         <Text style={styles.activeText}>{room.listeners} Active</Text>
       </View>
