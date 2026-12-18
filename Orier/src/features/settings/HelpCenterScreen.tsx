@@ -31,7 +31,6 @@ export const HelpCenterScreen: React.FC = () => {
     setSending(false);
     setProblem('');
     infoDialog({
-      icon: 'check-circle-outline',
       title: 'Thanks for telling us',
       message: 'Your report goes to the Orier team with this phone’s details (as soon as you’re online).',
     });
@@ -39,7 +38,7 @@ export const HelpCenterScreen: React.FC = () => {
 
   const contact = () =>
     Linking.openURL(`mailto:${email}?subject=${encodeURIComponent('Orier support')}`).catch(() =>
-      infoDialog({ icon: 'email-outline', title: 'Contact support', message: `Write to us at ${email}` }),
+      infoDialog({ title: 'Contact support', message: `Write to us at ${email}` }),
     );
 
   return (

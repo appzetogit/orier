@@ -35,7 +35,6 @@ export const SettingsScreen: React.FC = () => {
 
   const deleteAccount = async () => {
     const ok = await confirmDialog({
-      icon: 'account-remove-outline',
       title: 'Delete your account?',
       message: 'Your profile, photos, connections and notifications are erased right away. This can’t be undone.',
       confirmLabel: 'Delete account',

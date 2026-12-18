@@ -107,7 +107,6 @@ export const NotificationsScreen: React.FC = () => {
       danger: true,
       onPress: async () => {
         const ok = await confirmDialog({
-          icon: 'trash-can-outline',
           title: 'Clear all notifications?',
           message: 'This cannot be undone.',
           confirmLabel: 'Clear all',

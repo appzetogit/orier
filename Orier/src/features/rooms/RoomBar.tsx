@@ -1,7 +1,8 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from 'react-native';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { api, type Card, type RoomMessage } from '@services/api';
+import { api, type Card, type RoomDetail, type RoomMessage } from '@services/api';
+import { queryClient } from '@services/queryClient';
 import { useRoomChannel, useSocketEvent } from '@services/socket';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
 import { useAppNavigation } from '@navigation/useAppNavigation';
@@ -28,28 +29,28 @@ export const RoomBar: React.FC<{ bottom: number; hidden: boolean }> = ({ bottom,
     if (!isActive(e.roomId) || e.host.id !== useAuthStore.getState().id) return;
     const msg = 'The host left, so you’re the host of this room now';
     if (Platform.OS === 'android') ToastAndroid.show(msg, ToastAndroid.LONG);
-    else infoDialog({ icon: 'crown-outline', title: msg });
+    else infoDialog({ title: msg });
   });
 
   useSocketEvent<{ roomId: string; by: string }>('room.ended', e => {
     if (!isActive(e.roomId)) return;
     exitRoom();
     infoDialog({
-      icon: 'phone-hangup',
       title: e.by === 'admin' ? 'This room was ended by Orier' : 'This room has ended',
     });
   });
   useSocketEvent<{ roomId: string }>('room.kicked', e => {
     if (!isActive(e.roomId)) return;
     exitRoom();
-    infoDialog({ icon: 'account-remove-outline', title: 'The host removed you from this room' });
+    infoDialog({ title: 'The host removed you from this room' });
   });
   useSocketEvent<{ roomId: string; title: string; by: string }>('room.invite', async e => {
     if (!isActive(e.roomId)) return;
     const accept = await confirmDialog({
-      icon: 'microphone-outline',
-      title: 'Join the stage?',
-      message: `${e.by} invited you to speak in “${e.title}”.`,
+      // Only the host can invite, and the room is already loaded
+      photo: queryClient.getQueryData<RoomDetail>(['room', e.roomId])?.host.avatar,
+      title: `${e.by} invited you to speak`,
+      message: 'Your mic turns on when you join.',
       confirmLabel: 'Join stage',
       cancelLabel: 'Not now',
     });

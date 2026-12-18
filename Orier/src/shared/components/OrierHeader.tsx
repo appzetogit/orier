@@ -138,7 +138,6 @@ const ProfileMenu: React.FC<{
 
   const signOut = async () => {
     const ok = await confirmDialog({
-      icon: 'logout',
       title: 'Sign out?',
       message: 'You will need to verify your phone number to sign in again.',
       confirmLabel: 'Sign out',

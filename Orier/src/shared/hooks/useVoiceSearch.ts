@@ -39,13 +39,11 @@ export const useVoiceSearch = (onText: (text: string) => void) => {
         const code = Number(/(\d+)/.exec(msg)?.[1]);
         if (SILENT_ERRORS.includes(code)) {
           infoDialog({
-            icon: 'microphone-question',
             title: "Didn't catch that",
             message: 'Tap the mic and try speaking again.',
           });
         } else {
           infoDialog({
-            icon: 'microphone-off',
             title: 'Voice search failed',
             message: msg,
           });
@@ -67,7 +65,6 @@ export const useVoiceSearch = (onText: (text: string) => void) => {
     if (Platform.OS !== 'android' || !Voice) {
       // ponytail: Android-only native module; add an iOS SFSpeechRecognizer module when iOS ships
       return infoDialog({
-        icon: 'microphone-off',
         title: 'Voice search unavailable',
         message: 'Voice search is not supported on this device yet.',
       });

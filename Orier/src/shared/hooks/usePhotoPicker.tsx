@@ -46,7 +46,6 @@ export const usePhotoPicker = (title = 'Change photo', camera: 'front' | 'back' 
     if (res.didCancel) return;
     if (res.errorCode) {
       return infoDialog({
-        icon: 'camera-off-outline',
         title: 'Could not get photo',
         message: res.errorMessage ?? 'Please try again.',
       });

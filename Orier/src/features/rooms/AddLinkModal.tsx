@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { Button } from '@components/Button';
+import { DialogButton } from '@components/ConfirmModal';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { normalizeLink } from './link';
@@ -68,18 +68,6 @@ export const AddLinkModal: React.FC<Props> = ({
         />
 
         <View style={styles.card} accessibilityViewIsModal>
-          <Pressable
-            onPress={onClose}
-            style={styles.close}
-            hitSlop={10}
-            accessibilityLabel="Close"
-          >
-            <MCIcon name="close" size={20} color={colors.textMuted} />
-          </Pressable>
-
-          <View style={styles.iconWrap}>
-            <MCIcon name="link-variant" size={30} color="#FFFFFF" />
-          </View>
           <Text style={styles.title}>
             {value ? 'Edit the room link' : 'Add a link to the room'}
           </Text>
@@ -120,30 +108,17 @@ export const AddLinkModal: React.FC<Props> = ({
           </Text>
 
           <View style={styles.actions}>
-            <Button
-              title="Cancel"
-              variant="outline"
-              onPress={onClose}
-              style={styles.action}
-            />
-            <Button
-              title="Save link"
+            {!!value && (
+              <DialogButton label="Remove" onPress={onRemove} tone="danger" />
+            )}
+            <View style={styles.flex} />
+            <DialogButton label="Cancel" onPress={onClose} tone="cancel" />
+            <DialogButton
+              label="Save"
               disabled={!link}
               onPress={() => link && onSave(link)}
-              style={styles.action}
             />
           </View>
-
-          {!!value && (
-            <Pressable
-              onPress={onRemove}
-              style={styles.remove}
-              accessibilityRole="button"
-            >
-              <MCIcon name="trash-can-outline" size={15} color={colors.error} />
-              <Text style={styles.removeText}>Remove link</Text>
-            </Pressable>
-          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -157,37 +132,26 @@ const getStyles = (colors: typeof lightColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       padding: 24,
-      backgroundColor: 'rgba(15, 23, 42, 0.45)',
+      backgroundColor: 'rgba(0, 0, 0, 0.45)',
     },
     card: {
       width: '100%',
       backgroundColor: colors.surface,
-      borderRadius: 24,
-      padding: 22,
-      alignItems: 'center',
-    },
-    close: { position: 'absolute', top: 14, right: 14 },
-    iconWrap: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 14,
+      borderRadius: 14,
+      paddingHorizontal: 22,
+      paddingTop: 22,
+      paddingBottom: 8,
     },
     title: {
       fontSize: 18,
-      fontWeight: '800',
+      fontWeight: '600',
       color: colors.text,
-      textAlign: 'center',
     },
     subtitle: {
       marginTop: 6,
       fontSize: 13,
       lineHeight: 19,
       color: colors.textSecondary,
-      textAlign: 'center',
     },
     field: {
       marginTop: 18,
@@ -222,16 +186,9 @@ const getStyles = (colors: typeof lightColors) =>
     helpError: { color: colors.error },
     actions: {
       flexDirection: 'row',
-      gap: 10,
-      marginTop: 20,
-      alignSelf: 'stretch',
-    },
-    action: { flex: 1, height: 46, paddingHorizontal: 0 },
-    remove: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
+      columnGap: 4,
       marginTop: 14,
+      marginHorizontal: -12,
     },
-    removeText: { fontSize: 13, fontWeight: '600', color: colors.error },
+    flex: { flex: 1 },
   });

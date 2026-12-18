@@ -65,7 +65,7 @@ type Member = Participant | { id: string; left: true };
 const COLS = 4;
 const H_PAD = 16;
 const GAP = 8;
-const MENU_W = 168;
+const MENU_W = 210;
 
 type Popover =
   | { kind: 'room' }
@@ -226,7 +226,6 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
     if (isHost) return setLinkModal(true);
     Linking.openURL(groupLink).catch(() =>
       infoDialog({
-        icon: 'link-variant-off',
         title: 'Can’t open link',
         message: 'No app on this phone can open this link.',
       }),
@@ -313,7 +312,6 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
   const removePerson = (p: Participant) => {
     close();
     confirmDialog({
-      icon: 'account-remove-outline',
       title: 'Remove from the room?',
       message: `${p.name} will be removed and can’t rejoin this room.`,
       confirmLabel: 'Remove',
@@ -601,15 +599,14 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
         <ConfirmModal
           visible={confirm !== null}
           destructive
-          icon={confirm === 'end' ? 'phone-hangup' : 'logout'}
           title={confirm === 'end' ? 'End room for everyone?' : 'Leave room?'}
           message={
             confirm === 'end'
-              ? `“${title}” will end and all speakers and listeners will be removed.`
+              ? `This closes “${title}” for everyone in it.`
               : room.listeners <= 1
               ? `You’re the last one here, so “${title}” will end.`
               : isHost
-              ? 'Whoever has been in the room longest becomes the host and it carries on. Use End room to close it for everyone.'
+              ? 'The room carries on with a new host.'
               : `You can rejoin “${title}” while it’s live.`
           }
           confirmLabel={confirm === 'end' ? 'End room' : 'Leave'}
@@ -673,22 +670,13 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
 
         {popover?.kind === 'leave' && (
           <View style={[styles.menu, styles.leaveMenu]}>
-            <Pressable
-              style={styles.leaveRow}
-              onPress={leave}
-              accessibilityRole="button"
-            >
-              <MCIcon name="phone-cancel" size={16} color={colors.error} />
-              <Text style={styles.leaveRowText}>Leave room</Text>
-            </Pressable>
-            <Pressable
-              style={styles.endRow}
+            <MenuItem icon="logout" label="Leave room" onPress={leave} />
+            <MenuItem
+              icon="phone-hangup"
+              label="End for everyone"
               onPress={endRoom}
-              accessibilityRole="button"
-            >
-              <MCIcon name="phone-hangup" size={16} color={colors.text} />
-              <Text style={styles.endRowText}>End room</Text>
-            </Pressable>
+              danger
+            />
           </View>
         )}
 
@@ -713,7 +701,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             ]}
           >
             {!self && (
-              <SpeakerOption
+              <MenuItem
                 icon="account-outline"
                 label="View Profile"
                 onPress={() => {
@@ -727,7 +715,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
               />
             )}
             {!self && (
-              <SpeakerOption
+              <MenuItem
                 icon={
                   room.thumbed.includes(target.id)
                     ? 'thumb-up'
@@ -745,7 +733,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             )}
             {/* Host-only moderation; a speaker can step down themselves */}
             {isHost && target.role === 'listener' && !target.invited && (
-              <SpeakerOption
+              <MenuItem
                 icon="microphone-plus"
                 label="Invite to speak"
                 onPress={() =>
@@ -758,24 +746,25 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
               />
             )}
             {(isHost || self) && target.role === 'speaker' && (
-              <SpeakerOption
+              <MenuItem
                 icon="microphone-off"
                 label="Move to audience"
                 onPress={() => act(api.removeFromStage(id, target.id))}
               />
             )}
             {isHost && !self && target.role !== 'host' && (
-              <SpeakerOption
+              <MenuItem
                 icon="account-cog-outline"
                 label="Make Host"
                 onPress={() => act(api.makeHost(id, target.id))}
               />
             )}
             {isHost && !self && target.id !== room.host.id && (
-              <SpeakerOption
+              <MenuItem
                 icon="account-remove-outline"
                 label="Remove from the room"
                 onPress={() => removePerson(target)}
+                danger
               />
             )}
           </View>
@@ -807,27 +796,6 @@ const MenuItem: React.FC<{
       <Text style={[styles.menuText, danger && styles.menuDanger]}>
         {label}
       </Text>
-    </Pressable>
-  );
-};
-
-const SpeakerOption: React.FC<{
-  icon: string;
-  label: string;
-  onPress: () => void;
-}> = ({ icon, label, onPress }) => {
-  const styles = useStyles(getStyles);
-  const colors = useThemeColors();
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.option, pressed && styles.pressed]}
-      onPress={onPress}
-      accessibilityRole="menuitem"
-    >
-      <View style={styles.optionIcon}>
-        <MCIcon name={icon} size={13} color={colors.textSecondary} />
-      </View>
-      <Text style={styles.optionText}>{label}</Text>
     </Pressable>
   );
 };
@@ -1055,50 +1023,7 @@ const getStyles = (colors: typeof lightColors) =>
     menuText: { fontSize: 13, fontWeight: '500', color: colors.text },
     menuDanger: { color: colors.error },
 
-    leaveMenu: { left: 22, bottom: 64, width: 180, padding: 6, gap: 4 },
-    leaveRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      backgroundColor: '#FDECEE',
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      height: 32,
-    },
-    leaveRowText: { fontSize: 12, fontWeight: '600', color: colors.error },
-    endRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      paddingHorizontal: 12,
-      height: 32,
-    },
-    endRowText: { fontSize: 12, fontWeight: '600', color: colors.text },
+    leaveMenu: { left: 22, bottom: 64, width: 200, paddingVertical: 6 },
 
-    speakerMenu: { width: MENU_W, padding: 6, gap: 5 },
-    option: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 10,
-      paddingHorizontal: 8,
-      paddingVertical: 6,
-    },
-    optionIcon: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: colors.textMuted,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    optionText: {
-      flex: 1,
-      fontSize: 12,
-      fontWeight: '600',
-      color: colors.text,
-    },
+    speakerMenu: { width: MENU_W, paddingVertical: 6 },
   });

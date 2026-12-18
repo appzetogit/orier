@@ -100,7 +100,6 @@ export async function canJoin(id: string) {
     !current ||
     current === id ||
     confirmDialog({
-      icon: 'swap-horizontal',
       title: `Leave “${title}”?`,
       message: 'Joining this room takes you out of the one you’re in.',
       confirmLabel: 'Join',

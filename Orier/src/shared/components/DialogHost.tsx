@@ -6,7 +6,8 @@ import { ConfirmModal } from './ConfirmModal';
 export interface DialogOptions {
   title: string;
   message?: string;
-  icon?: string; // MaterialCommunityIcons name
+  /** Face next to the title when the dialog is about a person. */
+  photo?: string | null;
   confirmLabel?: string;
   /** Omit for a single-button info dialog. */
   cancelLabel?: string;
@@ -31,7 +32,6 @@ export const confirmDialog = (opts: DialogOptions) =>
   show({
     confirmLabel: 'Confirm',
     cancelLabel: 'Cancel',
-    icon: 'help-circle-outline',
     ...opts,
   });
 
@@ -41,7 +41,6 @@ export const infoDialog = (
 ) =>
   show({
     confirmLabel: 'OK',
-    icon: 'information-outline',
     ...opts,
     cancelLabel: undefined,
   }).then(() => {});
@@ -57,7 +56,6 @@ export const permissionDialog = (
 ) =>
   neverAskAgain
     ? confirmDialog({
-        icon: 'cog-outline',
         title,
         message,
         confirmLabel: 'Open Settings',
@@ -65,11 +63,11 @@ export const permissionDialog = (
       }).then(ok => {
         if (ok) Linking.openSettings();
       })
-    : infoDialog({ icon: 'shield-lock-outline', title, message });
+    : infoDialog({ title, message });
 
 /** Failed request → the server's message (already written for people). */
 export const showError = (e: unknown, title = 'Something went wrong') =>
-  infoDialog({ icon: 'alert-circle-outline', title, message: e instanceof Error ? e.message : String(e) });
+  infoDialog({ title, message: e instanceof Error ? e.message : String(e) });
 
 /** Mount once near the app root. */
 export const DialogHost: React.FC = () => {
@@ -81,9 +79,9 @@ export const DialogHost: React.FC = () => {
   return (
     <ConfirmModal
       visible={!!current}
-      icon={current?.icon ?? 'information-outline'}
       title={current?.title ?? ''}
       message={current?.message ?? ''}
+      photo={current?.photo}
       confirmLabel={current?.confirmLabel ?? 'OK'}
       cancelLabel={current?.cancelLabel}
       destructive={current?.destructive}

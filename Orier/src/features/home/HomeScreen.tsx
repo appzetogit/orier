@@ -423,7 +423,6 @@ const EventCard: React.FC<{ event: OrierEvent }> = ({ event }) => {
     (await confirmDialog({
       title: 'Delete this event?',
       message: `“${event.title}” stops for everyone and its reminders are removed.`,
-      icon: 'calendar-remove-outline',
       confirmLabel: 'Delete',
       destructive: true,
     })) && run(() => api.deleteEvent(event.id));

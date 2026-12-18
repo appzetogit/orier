@@ -8,7 +8,6 @@ const onError = (err: unknown) => {
   if (shown || !(err instanceof ApiError) || (err.code !== 'maintenance' && err.code !== 'update_required')) return;
   shown = true;
   infoDialog({
-    icon: err.code === 'maintenance' ? 'wrench-outline' : 'update',
     title: err.code === 'maintenance' ? 'Back soon' : 'Update Orier',
     message: err.message,
   }).finally(() => setTimeout(() => (shown = false), 30_000));

@@ -86,7 +86,6 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
     if (conn.state === 'none') return conn.connect();
     if (conn.state === 'incoming') return conn.accept();
     confirmDialog({
-      icon: 'account-remove-outline',
       title: 'Withdraw request?',
       message: `Cancel your connection request to ${name}?`,
       confirmLabel: 'Withdraw',
@@ -120,7 +119,6 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
 
   const block = () =>
     confirmDialog({
-      icon: 'account-cancel-outline',
       title: `Block ${name}?`,
       message:
         'They won’t be able to see your profile, message you or connect with you. Any connection between you is removed.',
@@ -174,7 +172,6 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
             label: 'Remove Connection',
             onPress: () =>
               confirmDialog({
-                icon: 'account-remove-outline',
                 title: 'Remove connection?',
                 message: `You and ${name} will no longer be connected.`,
                 confirmLabel: 'Remove',

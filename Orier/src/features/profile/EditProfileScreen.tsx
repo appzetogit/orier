@@ -252,7 +252,6 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
         const ok =
           !busy() ||
           (await confirmDialog({
-            icon: 'alert-outline',
             title: 'Leave without saving?',
             message: 'Some of your changes aren’t saved yet.',
             confirmLabel: 'Leave',
@@ -275,7 +274,6 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     const ok =
       !(x.title.trim() || x.company.trim()) ||
       (await confirmDialog({
-        icon: 'briefcase-remove-outline',
         title: 'Remove this experience?',
         message: 'It will be removed from your profile.',
         confirmLabel: 'Remove',
@@ -286,7 +284,6 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
   };
   const removeAvatar = async () => {
     const ok = await confirmDialog({
-      icon: 'image-remove',
       title: 'Remove your photo?',
       message: 'It will be removed from your profile.',
       confirmLabel: 'Remove',
@@ -541,7 +538,6 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.thumbRemove}
                   onPress={async () => {
                     const ok = await confirmDialog({
-                      icon: 'image-remove',
                       title: 'Remove this photo?',
                       message: 'It will be removed from your profile.',
                       confirmLabel: 'Remove',

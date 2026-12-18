@@ -6,7 +6,6 @@ import { PeopleList } from './PeopleList';
 
 const unblock = async (p: Card, refetch: () => void) => {
   const ok = await confirmDialog({
-    icon: 'account-lock-open-outline',
     title: `Unblock ${p.name}?`,
     message: 'They’ll be able to see your profile, message you and send you connection requests again.',
     confirmLabel: 'Unblock',
