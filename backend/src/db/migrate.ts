@@ -20,6 +20,7 @@ const INDEXES: [keyof typeof C, IndexDescription[]][] = [
   ['participants', [{ key: { roomId: 1, leftAt: 1, role: 1 } }, { key: { userId: 1, leftAt: 1 } }]],
   ['roomMessages', [{ key: { roomId: 1, _id: -1 } }]],
   ['roomMessageLikes', [{ key: { messageId: 1, userId: 1 } }]],
+  ['thumbs', [{ key: { roomId: 1, fromId: 1 } }, { key: { toId: 1 } }]],
   ['reports', [{ key: { roomId: 1, reporterId: 1 }, unique: true }, { key: { status: 1, _id: -1 } }, { key: { targetId: 1, status: 1 } }, { key: { reporterId: 1 } }]],
   ['conversations', [{ key: { userLow: 1, userHigh: 1 }, unique: true }, { key: { userLow: 1, lastMessageAt: -1 } }, { key: { userHigh: 1, lastMessageAt: -1 } }]],
   ['messages', [{ key: { conversationId: 1, _id: -1 } }]],

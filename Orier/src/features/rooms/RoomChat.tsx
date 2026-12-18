@@ -27,6 +27,7 @@ import { api, type Page, type RoomMessage } from '@services/api';
 import { useSocketEvent } from '@services/socket';
 import { showError } from '@components/DialogHost';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { timeAgo } from '@utils/format';
 
 type Pages = InfiniteData<Page<RoomMessage>, string | undefined>;
@@ -206,6 +207,7 @@ export const RoomChat: React.FC<{
                     >
                       <Text style={styles.name}>{item.user.name}</Text>
                     </Pressable>
+                    <VerifiedBadge on={item.user.verified} size={12} />
                     {item.isHost && (
                       <View style={styles.hostTag}>
                         <Text style={styles.hostText}>Host</Text>

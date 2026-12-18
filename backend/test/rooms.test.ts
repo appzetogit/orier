@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { admin, api, member } from './helpers.ts';
 import { C } from '../src/lib/db.ts';
+import { pushOutbox } from '../src/lib/push.ts';
 import { startDueEvents } from '../src/modules/events/routes.ts';
 
 const ROOM = { title: 'Scaling a D2C brand in Tier 2', description: 'War stories from founders who did it on a budget', interest: 'startup' };
@@ -71,7 +72,7 @@ describe('rooms', () => {
     expect((await api(u.token, 'POST', `/rooms/${r1.id}/messages`, { text: 'hi' })).statusCode).toBe(403);
   });
 
-  test('hosting passes to whoever has been in longest; the last one out ends the room', async () => {
+  test('hosting passes to whoever has been in longest, the creator is host again when back, the last one out ends the room', async () => {
     const [h, a, b] = await Promise.all([member('First Host'), member('Early Asha'), member('Later Bina')]);
     const { room } = (await api(h.token, 'POST', '/rooms', ROOM)).json();
     const join = (t: string) => api(t, 'POST', `/rooms/${room.id}/join`);
@@ -84,13 +85,18 @@ describe('rooms', () => {
     expect(await host()).toBe(a.id);
     expect((await api(a.token, 'GET', `/rooms/${room.id}`)).json().me.role).toBe('host');
     expect((await api(a.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 't.me/orier' })).statusCode).toBe(200); // a host now
-    expect((await join(h.token)).json().role).toBe('listener'); // coming back doesn't take it back
+    expect((await api(a.token, 'DELETE', `/rooms/${room.id}/participants/${h.id}`)).statusCode).toBe(403); // can't lock the creator out
 
-    await leave(a.token);
-    expect(await host()).toBe(b.id); // b has been in longer than h, who came back after
-    await leave(b.token);
-    expect(await host()).toBe(h.id);
+    expect((await join(h.token)).json()).toMatchObject({ role: 'host', room: { host: { id: h.id } } }); // the room's creator is its host again
+    expect((await api(a.token, 'GET', `/rooms/${room.id}`)).json().me.role).toBe('host'); // whoever stood in stays a co-host
+
     await leave(h.token);
+    expect(await host()).toBe(a.id);
+    await leave(a.token);
+    expect(await host()).toBe(b.id);
+    expect((await join(a.token)).json().role).toBe('listener'); // standing in once doesn't make the room theirs
+    await leave(a.token);
+    await leave(b.token);
     expect(await C.rooms.findOne({ _id: room.id })).toMatchObject({ status: 'ended', endedBy: 'system', listeners: 0 });
   });
 
@@ -103,17 +109,59 @@ describe('rooms', () => {
     expect((await api(u.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'scam' })).statusCode).toBe(409);
   });
 
-  test('host account starting a room notifies people with live alerts on', async () => {
-    const [h, fan] = await Promise.all([member('Alert Host'), member()]);
-    await api(fan.token, 'PUT', `/users/${h.id}/alert`);
+  test('a new room notifies every member except its host and people they blocked', async () => {
+    const [h, anyone, blocked] = await Promise.all([member('Alert Host'), member(), member()]);
+    await api(h.token, 'PUT', `/users/${blocked.id}/block`);
     const r = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
-    await new Promise(res => setTimeout(res, 300)); // fan-out isn't awaited by the request
-    expect((await api(fan.token, 'GET', '/notifications')).json().items[0]).toMatchObject({ kind: 'room_live', entityId: r.id });
+    const told = () => C.notifications.distinct('userId', { kind: 'room_live', entityId: r.id });
+    await expect.poll(told).toContain(anyone.id); // fan-out isn't awaited by the request
+    expect(await told()).not.toContain(h.id);
+    expect(await told()).not.toContain(blocked.id);
+    await expect.poll(() => pushOutbox.find(p => p.data?.entityId === r.id)).toMatchObject({ title: 'Alert Host is live on Orier', data: { kind: 'room_live' } });
+  });
+
+  test('thumbs up: one per person, shown in the room, kept on the profile', async () => {
+    const [h, a, b, out] = await Promise.all([member(), member(), member(), member()]);
+    const { room } = (await api(h.token, 'POST', '/rooms', ROOM)).json();
+    for (const u of [a, b]) await api(u.token, 'POST', `/rooms/${room.id}/join`);
+    const thumb = (t: string, on = true, to = h.id) => api(t, on ? 'PUT' : 'DELETE', `/rooms/${room.id}/thumbs/${to}`);
+    const seen = async () => {
+      const r = (await api(a.token, 'GET', `/rooms/${room.id}`)).json();
+      return [r.stage[0].thumbs, r.thumbed, (await api(a.token, 'GET', `/users/${h.id}`)).json().thumbsCount];
+    };
+    expect(await seen()).toEqual([0, [], 0]);
+    expect((await thumb(a.token)).statusCode).toBe(204);
+    await thumb(a.token); // a second tap doesn't count twice
+    await thumb(b.token);
+    expect(await seen()).toEqual([2, [h.id], 2]);
+    expect((await api(h.token, 'GET', '/me')).json().thumbsCount).toBe(2);
+    await thumb(a.token, false);
+    await thumb(a.token, false);
+    expect(await seen()).toEqual([1, [], 1]);
+    expect((await thumb(h.token)).statusCode).toBe(400); // not yourself
+    expect((await thumb(out.token)).statusCode).toBe(400); // only people in the room…
+    expect((await thumb(a.token, true, out.id)).statusCode).toBe(400); // …for people in the room
+    await api(h.token, 'POST', `/rooms/${room.id}/end`);
+    expect((await api(a.token, 'GET', `/users/${h.id}`)).json().thumbsCount).toBe(1); // outlives the room
+  });
+
+  test('hand and phone call show on anyone, speakers and hosts too; a comeback starts clean', async () => {
+    const [h, a] = await Promise.all([member(), member()]);
+    const { room } = (await api(h.token, 'POST', '/rooms', ROOM)).json();
+    await api(a.token, 'POST', `/rooms/${room.id}/join`);
+    expect((await api(h.token, 'POST', `/rooms/${room.id}/hand`, { raised: true })).statusCode).toBe(204);
+    expect((await api(h.token, 'POST', `/rooms/${room.id}/call`, { on: true })).statusCode).toBe(204);
+    const me = async () => (await api(a.token, 'GET', `/rooms/${room.id}`)).json().stage.find((p: { id: string }) => p.id === h.id);
+    expect(await me()).toMatchObject({ handRaised: true, onCall: true });
+    await api(h.token, 'POST', `/rooms/${room.id}/leave`);
+    expect((await api(h.token, 'POST', `/rooms/${room.id}/call`, { on: false })).statusCode).toBe(204); // call over after leaving: nothing to do
+    await api(h.token, 'POST', `/rooms/${room.id}/join`);
+    expect(await me()).toMatchObject({ handRaised: false, onCall: false });
   });
 });
 
 test('super user events: admin grants the role, the member schedules one, its room opens empty and the host joins as host', async () => {
-  const [host, fan, owner] = await Promise.all([member('Event Host'), member('Event Fan'), admin()]);
+  const [host, fan, bystander, owner] = await Promise.all([member('Event Host'), member('Event Fan'), member(), admin()]);
   // Daily at the current India minute, so it is due right now
   const hhmm = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(11, 16);
   const EVENT = { title: 'Morning founders circle', description: 'Daily open mic for founders and builders', cadence: 'daily', time: hhmm };
@@ -137,12 +185,16 @@ test('super user events: admin grants the role, the member schedules one, its ro
   expect(r).toMatchObject({ listeners: 0 });
   expect(r!.emptySince).not.toBeNull();
   expect((await api(host.token, 'GET', `/rooms/${roomId}`)).json().me).toBeNull(); // not counted as present
+  // Everyone is told once, at the start time, whether or not they tapped Remind me
+  for (const id of [host.id, fan.id, bystander.id])
+    await expect.poll(() => C.notifications.countDocuments({ userId: id, entityId: roomId })).toBe(1);
+  expect(await C.notifications.distinct('kind', { entityId: roomId })).toEqual(['event']);
 
   // The host gets in even when the room is already full
   const { saveSettings } = await import('../src/lib/settings.ts');
   await saveSettings({ maxRoomMembers: 1 });
   try {
-    expect((await api((await member()).token, 'POST', `/rooms/${roomId}/join`)).statusCode).toBe(200);
+    expect((await api((await member()).token, 'POST', `/rooms/${roomId}/join`)).json().role).toBe('speaker'); // events: straight on stage
     const joined = (await api(host.token, 'POST', `/rooms/${roomId}/join`)).json();
     expect(joined.role).toBe('host');
     expect(joined.room.listeners).toBe(2);
@@ -184,11 +236,13 @@ test('room capacity: last seat race, full room, double tap', async () => {
     expect((await join(inside.token)).statusCode).toBe(200);
     expect(await listeners()).toBe(3);
 
-    // the host leaves (hosting passes on), someone takes the seat, and the old host is just another person at the door
+    // the host leaves and someone takes the seat: the creator still gets back into their own room
     await api(host.token, 'POST', `/rooms/${room.id}/leave`);
     await join(people[res.findIndex(r => r.statusCode === 409)]!.token);
     expect(await listeners()).toBe(3);
-    expect((await join(host.token)).statusCode).toBe(409);
+    expect((await join(host.token)).json().role).toBe('host');
+    expect(await listeners()).toBe(4);
+    await api(host.token, 'POST', `/rooms/${room.id}/leave`);
 
     // someone leaves, a seat frees up; a double tap still counts once
     await api(inside.token, 'POST', `/rooms/${room.id}/leave`);

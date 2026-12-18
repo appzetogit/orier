@@ -51,8 +51,9 @@ export interface Me {
   superUser: boolean;
   onboardingStep: OnboardingStep;
   connectionsCount: number;
+  thumbsCount: number;
 }
-export type MePatch = Partial<Omit<Me, 'id' | 'phone' | 'verified' | 'superUser' | 'onboardingStep' | 'connectionsCount'>> & {
+export type MePatch = Partial<Omit<Me, 'id' | 'phone' | 'verified' | 'superUser' | 'onboardingStep' | 'connectionsCount' | 'thumbsCount'>> & {
   step?: 'work' | 'photo' | 'terms';
 };
 
@@ -74,6 +75,8 @@ export interface Profile {
   photos: string[];
   experiences: Experience[];
   connectionsCount: number;
+  /** Thumbs up received in rooms, all time. */
+  thumbsCount: number;
   connection: Connection;
   alert: boolean;
   mutualCount: number;
@@ -155,6 +158,10 @@ export interface Participant extends Card {
   role: RoomRole;
   handRaised: boolean;
   invited: boolean;
+  /** On a phone call: their mic is cut until it ends. */
+  onCall: boolean;
+  /** Thumbs up received in this room. */
+  thumbs: number;
 }
 export interface RoomDetail {
   id: string;
@@ -172,6 +179,8 @@ export interface RoomDetail {
   me: { role: RoomRole; handRaised: boolean; invited: boolean } | null;
   stage: Participant[];
   audience: Participant[];
+  /** Ids of the people I gave a thumbs up in this room. */
+  thumbed: string[];
 }
 export interface JoinedRoom {
   room: RoomDetail;
@@ -279,7 +288,9 @@ export const api = {
     get<{ faq?: { items: { question: string; answer: string }[] }; footer?: { email: string } }>('/public/landing'),
 
   // people
-  home: () => get<{ people: PersonCard[]; events: OrierEvent[]; liveRooms: LiveRoom[] }>('/home'),
+  home: () => get<{ events: OrierEvent[]; liveRooms: LiveRoom[] }>('/home'),
+  /** Everyone on Orier: people I'm not connected with first, my connections last. */
+  people: (cursor?: string) => get<Page<PersonCard>>('/people', cursor ? { cursor } : undefined),
   explore: () => get<{ id: string; title: string; people: PersonCard[] }[]>('/explore'),
   search: (params: { q?: string; location?: string; experience?: string; gender?: string; cursor?: string }) =>
     get<Page<PersonCard>>('/users/search', params),
@@ -308,6 +319,8 @@ export const api = {
   endRoom: (id: string) => post(`/rooms/${id}/end`),
   setWhatsappLink: (id: string, whatsappLink: string) => patch<{ whatsappLink: string }>(`/rooms/${id}`, { whatsappLink }),
   raiseHand: (id: string, raised: boolean) => post(`/rooms/${id}/hand`, { raised }),
+  setOnCall: (id: string, on: boolean) => post(`/rooms/${id}/call`, { on }),
+  thumbsUp: (id: string, userId: string, on: boolean) => (on ? put : del)(`/rooms/${id}/thumbs/${userId}`),
   inviteToStage: (id: string, userId: string) => post(`/rooms/${id}/stage/${userId}/invite`),
   answerInvite: (id: string, accept: boolean) => post(`/rooms/${id}/stage/respond`, { accept }),
   removeFromStage: (id: string, userId: string) => del(`/rooms/${id}/stage/${userId}`),

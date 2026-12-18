@@ -19,6 +19,7 @@ export const C = {
   participants: col('roomParticipants'),
   roomMessages: col('roomMessages'),
   roomMessageLikes: col('roomMessageLikes'),
+  thumbs: col('thumbs'), // _id = room:to:from, so one thumbs up per person per room
   reports: col('reports'),
   conversations: col('conversations'),
   messages: col('messages'),

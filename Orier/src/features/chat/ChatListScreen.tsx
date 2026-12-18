@@ -18,6 +18,7 @@ import { useStyles, useThemeColors } from '@theme/useStyles';
 import { ChatStackParamList } from '@navigation/types';
 import { api } from '@services/api';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { useRefreshOnFocus } from '@hooks/useRefreshOnFocus';
 import { timeAgo } from '@utils/format';
 import { useAuthStore } from '../auth/authStore';
@@ -130,9 +131,12 @@ export const ChatListScreen: React.FC<Props> = ({ navigation }) => {
               />
               <View style={styles.body}>
                 <View style={styles.topLine}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {item.other.name}
-                  </Text>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {item.other.name}
+                    </Text>
+                    <VerifiedBadge on={item.other.verified} />
+                  </View>
                   <Text style={styles.time}>{timeAgo(item.lastMessageAt)}</Text>
                   <View
                     style={[styles.status, item.other.online && styles.online]}
@@ -204,7 +208,13 @@ const getStyles = (colors: typeof lightColors) =>
     },
     body: { flex: 1 },
     topLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    name: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.text },
+    nameRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    name: {
+      flexShrink: 1,
+      fontSize: 15,
+      fontWeight: '700',
+      color: colors.text,
+    },
     time: { fontSize: 11, color: colors.textMuted },
     status: {
       width: 8,

@@ -33,7 +33,9 @@ import {
 import { useSocketEvent } from '@services/socket';
 import { ConfirmModal } from '@components/ConfirmModal';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
+import { formatCount } from '@utils/format';
 import { useAuthStore } from '../auth/authStore';
 import { SpeakerBadge } from './SpeakerBadge';
 import { RoomChat } from './RoomChat';
@@ -68,7 +70,14 @@ const MENU_W = 168;
 type Popover =
   | { kind: 'room' }
   | { kind: 'leave' }
-  | { kind: 'person'; person: Participant; x: number; y: number; size: number }
+  | {
+      kind: 'person';
+      person: Participant;
+      x: number;
+      y: number;
+      size: number;
+      rootH: number;
+    }
   | null;
 
 /** A live join / leave / hand / role change, applied to the cached room. */
@@ -116,7 +125,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
   const [linkModal, setLinkModal] = useState(false);
   const [confirm, setConfirm] = useState<'leave' | 'end' | null>(null);
   // In the shared room state so the app-wide room listener (RoomBar) can count what arrives while the chat is closed
-  const { chatOpen, unread } = useActiveRoom();
+  const { chatOpen, unread, onCall } = useActiveRoom();
   const setChatOpen = (on: boolean) =>
     useActiveRoom.setState(
       on ? { chatOpen: true, unread: 0 } : { chatOpen: false },
@@ -271,13 +280,14 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const openPersonMenu = (p: Participant) => {
     avatarRefs.current[p.id]?.measureInWindow((x, y, w) => {
-      rootRef.current?.measureInWindow((rx, ry) => {
+      rootRef.current?.measureInWindow((rx, ry, _rw, rootH) => {
         setPopover({
           kind: 'person',
           person: p,
           x: x - rx,
           y: y - ry,
           size: w,
+          rootH,
         });
       });
     });
@@ -287,6 +297,18 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
     close();
     run(p);
   };
+
+  const giveThumb = (p: Participant, on: boolean) =>
+    act(
+      api.thumbsUp(id, p.id, on).then(() =>
+        patch(r => ({
+          ...r,
+          thumbed: on
+            ? [...r.thumbed, p.id]
+            : r.thumbed.filter(x => x !== p.id),
+        })),
+      ),
+    );
 
   const removePerson = (p: Participant) => {
     close();
@@ -334,11 +356,17 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
         onPress={() => openPersonMenu(p)}
         disabled={isMe && p.role !== 'speaker'}
         accessibilityRole="button"
-        accessibilityLabel={`${name}${
-          pMic === 'speaking' ? ', speaking' : pMic === 'off' ? ', muted' : ''
+        accessibilityLabel={`${name}${p.verified ? ', verified' : ''}${
+          p.onCall
+            ? ', on a phone call'
+            : pMic === 'speaking'
+            ? ', speaking'
+            : pMic === 'off'
+            ? ', muted'
+            : ''
         }${p.role === 'host' ? ', host' : ''}${
           p.handRaised ? ', hand raised' : ''
-        }`}
+        }${p.thumbs ? `, ${p.thumbs} thumbs up` : ''}`}
       >
         <View
           ref={r => {
@@ -373,18 +401,26 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
               </Text>
             </View>
           )}
-          {(pMic || p.handRaised) && (
-            <SpeakerBadge
-              mic={pMic ?? 'off'}
-              handRaised={p.handRaised}
-              host={p.role === 'host'}
-              size={Math.round(avatarSize * 0.3)}
-            />
+          <SpeakerBadge
+            mic={pMic}
+            handRaised={p.handRaised}
+            onCall={p.onCall}
+            host={p.role === 'host'}
+            size={Math.round(avatarSize * 0.3)}
+          />
+          {p.thumbs > 0 && (
+            <View style={styles.thumbs}>
+              <MCIcon name="thumb-up" size={10} color={colors.primary} />
+              <Text style={styles.thumbsText}>{formatCount(p.thumbs)}</Text>
+            </View>
           )}
         </View>
-        <Text style={styles.name} numberOfLines={1}>
-          {name}
-        </Text>
+        <View style={styles.nameRow}>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+          <VerifiedBadge on={p.verified} size={12} />
+        </View>
       </Pressable>
     );
   };
@@ -514,35 +550,46 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
                 <MCIcon name="phone-hangup" size={16} color="#FFFFFF" />
                 <Text style={styles.leaveText}>Leave room</Text>
               </Pressable>
-              {role === 'listener' && (
-                <Pressable
-                  style={[styles.roundBtn, handRaised && styles.roundBtnActive]}
-                  onPress={() => run(api.raiseHand(id, !handRaised))}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: handRaised }}
-                  accessibilityLabel={handRaised ? 'Lower hand' : 'Raise hand'}
-                >
-                  <MCIcon
-                    name={
-                      handRaised ? 'hand-back-right' : 'hand-back-right-outline'
-                    }
-                    size={17}
-                    color={handRaised ? colors.primary : '#FFFFFF'}
-                  />
-                </Pressable>
-              )}
             </View>
+            <Pressable
+              style={[styles.handBtn, handRaised && styles.handBtnUp]}
+              onPress={() => run(api.raiseHand(id, !handRaised))}
+              accessibilityRole="button"
+              accessibilityState={{ selected: handRaised }}
+              accessibilityLabel={handRaised ? 'Lower hand' : 'Raise hand'}
+            >
+              <MCIcon
+                name={handRaised ? 'hand-back-right' : 'hand-back-right-outline'}
+                size={24}
+                color={handRaised ? '#FFFFFF' : colors.primary}
+              />
+            </Pressable>
             {role !== 'listener' && (
               <Pressable
-                style={[styles.micBtn, myMic === 'off' && styles.micBtnOff]}
+                style={[
+                  styles.micBtn,
+                  (onCall || myMic === 'off') && styles.micBtnOff,
+                ]}
                 onPress={() =>
-                  run(setMic(myMic === 'off'), 'Microphone unavailable')
+                  onCall
+                    ? notify(
+                        'You’re on a call, so the room can’t hear you until it ends',
+                      )
+                    : run(setMic(myMic === 'off'), 'Microphone unavailable')
                 }
                 accessibilityRole="button"
-                accessibilityLabel={myMic === 'off' ? 'Unmute' : 'Mute'}
+                accessibilityLabel={
+                  onCall ? 'On a call' : myMic === 'off' ? 'Unmute' : 'Mute'
+                }
               >
                 <MCIcon
-                  name={myMic === 'off' ? 'microphone-off' : 'microphone'}
+                  name={
+                    onCall
+                      ? 'phone-in-talk'
+                      : myMic === 'off'
+                      ? 'microphone-off'
+                      : 'microphone'
+                  }
                   size={24}
                   color="#FFFFFF"
                 />
@@ -651,7 +698,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
               styles.menu,
               styles.speakerMenu,
               {
-                // Anchor under the avatar's bottom-right, clamped inside the screen
+                // Anchor at the avatar's bottom-right, clamped inside the screen; low on the screen it opens upwards
                 left: Math.max(
                   12,
                   Math.min(
@@ -659,7 +706,9 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
                     width - MENU_W - 12,
                   ),
                 ),
-                top: popover.y + popover.size * 0.7,
+                ...(popover.y < popover.rootH / 2
+                  ? { top: popover.y + popover.size * 0.7 }
+                  : { bottom: popover.rootH - popover.y - popover.size * 0.3 }),
               },
             ]}
           >
@@ -675,6 +724,23 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
                     avatar: target.avatar,
                   });
                 }}
+              />
+            )}
+            {!self && (
+              <SpeakerOption
+                icon={
+                  room.thumbed.includes(target.id)
+                    ? 'thumb-up'
+                    : 'thumb-up-outline'
+                }
+                label={
+                  room.thumbed.includes(target.id)
+                    ? 'Remove thumbs up'
+                    : 'Thumbs up'
+                }
+                onPress={() =>
+                  giveThumb(target, !room.thumbed.includes(target.id))
+                }
               />
             )}
             {/* Host-only moderation; a speaker can step down themselves */}
@@ -886,13 +952,34 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'center',
     },
     avatarInitial: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
-    name: {
+    nameRow: {
       marginTop: 6,
+      maxWidth: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+    },
+    name: {
+      flexShrink: 1,
       fontSize: 11,
       fontWeight: '700',
       color: colors.text,
-      maxWidth: '100%',
     },
+    thumbs: {
+      position: 'absolute',
+      top: -4,
+      right: -8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      paddingHorizontal: 5,
+      height: 18,
+      borderRadius: 9,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    thumbsText: { fontSize: 10, fontWeight: '700', color: colors.primary },
 
     controls: {
       position: 'absolute',
@@ -914,19 +1001,17 @@ const getStyles = (colors: typeof lightColors) =>
       borderColor: colors.border,
       padding: 6,
     },
-    roundBtn: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      backgroundColor: colors.primary,
+    handBtn: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    roundBtnActive: {
-      backgroundColor: colors.primaryLight,
-      borderWidth: 1.5,
-      borderColor: colors.primary,
-    },
+    handBtnUp: { backgroundColor: '#F5B400', borderColor: '#F5B400' },
     leaveBtn: {
       flex: 1,
       height: 30,

@@ -10,7 +10,7 @@ import { inAudio, removeFromAudio, setCanPublish, webhook } from '../../lib/live
 import { toAdmins, toRoom, toUser } from '../../lib/realtime.ts';
 import { activity, audit } from '../admin/log.ts';
 import { sanction } from '../users/service.ts';
-import { assertRoomText, createRoom, emitMember, endRoom, joinRoom, leaveRoom, liveRooms, memberId, requireHost, roleIn, roomDetail } from './service.ts';
+import { assertRoomText, createRoom, emitMember, endRoom, joinRoom, leaveRoom, liveRooms, memberId, requireHost, roleIn, roomDetail, seat } from './service.ts';
 
 const RoomUser = z.object({ id: z.uuid(), userId: z.uuid() });
 const MessageParam = z.object({ id: z.uuid(), mid: z.uuid() });
@@ -98,11 +98,44 @@ export default async function rooms(fastify: FastifyInstance) {
 
   // --- stage -----------------------------------------------------------------------------------
   app.post('/rooms/:id/hand', { schema: { params: IdParam, body: z.object({ raised: z.boolean() }) } }, async (req, reply) => {
-    if (!(await setMember(req.params.id, req.user.id, { role: 'listener' }, { handRaised: req.body.raised })))
-      throw badRequest('Only listeners in the room can raise a hand');
+    if (!(await setMember(req.params.id, req.user.id, {}, { handRaised: req.body.raised }))) throw badRequest('Join the room to raise a hand');
     await emitMember(req.params.id, req.user.id);
     return reply.code(204).send();
   });
+
+  // They're on a phone call: the app has cut their mic, the room shows a phone icon in its place
+  app.post('/rooms/:id/call', { schema: { params: IdParam, body: z.object({ on: z.boolean() }) } }, async (req, reply) => {
+    if (await setMember(req.params.id, req.user.id, {}, { onCall: req.body.on })) await emitMember(req.params.id, req.user.id);
+    return reply.code(204).send();
+  });
+
+  // Thumbs up for someone in the room: counts on their tile here and for good on their profile
+  for (const method of ['PUT', 'DELETE'] as const)
+    app.route({
+      method,
+      url: '/rooms/:id/thumbs/:userId',
+      schema: { params: RoomUser },
+      handler: async (req, reply) => {
+        const { id, userId } = req.params as z.infer<typeof RoomUser>;
+        if (userId === req.user.id) throw badRequest('You can’t give yourself a thumbs up');
+        if (!(await roleIn(id, req.user.id)) || !(await roleIn(id, userId))) throw badRequest('They are not in the room');
+        await limit(`thumb:${req.user.id}`, 30, 60, 'Slow down a little');
+        const _id = `${id}:${userId}:${req.user.id}`;
+        const changed =
+          method === 'PUT'
+            ? (await C.thumbs.updateOne({ _id }, { $setOnInsert: { roomId: id, toId: userId, fromId: req.user.id, createdAt: new Date() } }, { upsert: true })).upsertedCount
+            : (await C.thumbs.deleteOne({ _id })).deletedCount;
+        if (changed) {
+          const by = method === 'PUT' ? 1 : -1;
+          await Promise.all([
+            C.participants.updateOne({ _id: memberId(id, userId) }, { $inc: { thumbs: by } }),
+            C.users.updateOne({ _id: userId }, { $inc: { thumbsCount: by } }),
+          ]);
+          await emitMember(id, userId);
+        }
+        return reply.code(204).send();
+      },
+    });
 
   app.post('/rooms/:id/stage/:userId/invite', { schema: { params: RoomUser } }, async (req, reply) => {
     const { id, userId } = req.params;
@@ -149,8 +182,8 @@ export default async function rooms(fastify: FastifyInstance) {
   app.delete('/rooms/:id/participants/:userId', { schema: { params: RoomUser } }, async (req, reply) => {
     const { id, userId } = req.params;
     await requireHost(id, req.user.id);
-    const r = await C.rooms.findOne({ _id: id }, { projection: { hostId: 1 } });
-    if (userId === r?.hostId || userId === req.user.id) throw forbidden('The room creator can’t be removed');
+    const r = await C.rooms.findOne({ _id: id }, { projection: { hostId: 1, ownerId: 1 } });
+    if ([r?.hostId, r?.ownerId, req.user.id].includes(userId)) throw forbidden('The room creator can’t be removed');
     await C.participants.updateOne({ _id: memberId(id, userId) }, { $set: { kicked: true } });
     await leaveRoom(id, userId);
     await removeFromAudio(id, userId);
@@ -173,7 +206,7 @@ export default async function rooms(fastify: FastifyInstance) {
         ])
         .toArray();
       const items = rows.slice(0, 100).map(p => ({
-        ...toCard(p.u[0] ?? { _id: p.userId, status: 'deleted' }), role: p.role, handRaised: !!p.handRaised, invited: !!p.invited,
+        ...toCard(p.u[0] ?? { _id: p.userId, status: 'deleted' }), ...seat(p),
       }));
       return { items, nextCursor: rows.length > 100 ? (rows[99]!.userId as string) : null };
     },

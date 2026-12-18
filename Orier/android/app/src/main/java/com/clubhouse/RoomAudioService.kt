@@ -9,8 +9,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -20,6 +24,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.livekit.reactnative.LivekitReactNativeModule
 import com.twilio.audioswitch.AudioDevice
+import io.livekit.reactnative.webrtc.WebRTCModuleOptions
 
 /**
  * Keeps room audio (and the mic, for speakers) alive while the app is in the background,
@@ -74,9 +79,66 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
 
     override fun getName(): String = "RoomAudio"
 
+    // --- phone calls -------------------------------------------------------------------------------
+    // While the person is on a call (phone, WhatsApp, Meet…) the room mustn't hear it and the call mustn't hear the room, so
+    // both directions are cut here, natively, the moment it starts. JS ("roomCall") only shows it and tells the others.
+    // A ringing phone changes nothing until it's answered. Needs no phone permission. All of this runs on the main thread.
+    private val main = Handler(Looper.getMainLooper())
+    private val audio = reactContext.getSystemService(AudioManager::class.java)
+    private var watching = false
+    private var onCall = false
+    private val check = Runnable { checkCall() }
+    // Some app started or stopped recording. Wait a moment: our own recorder shows up here just before micOpen is set
+    private val recordings = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) = checkIn(300)
+    }
+    private val modes by lazy { AudioManager.OnModeChangedListener { checkCall() } }
+
+    private fun checkIn(ms: Long) {
+        main.removeCallbacks(check)
+        main.postDelayed(check, ms)
+    }
+
+    private fun checkCall() {
+        if (!watching) return
+        // Phone calls have an audio mode of their own. Internet calls share ours, but also record as "voice communication"
+        val voices = audio.activeRecordingConfigurations.count { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+        val now = audio.mode == AudioManager.MODE_IN_CALL || voices > (if (micOpen) 1 else 0)
+        if (now != onCall) setOnCall(now)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) checkIn(500) // no mode listener before Android 12
+    }
+
+    private fun setOnCall(on: Boolean) {
+        onCall = on
+        WebRTCModuleOptions.getInstance().audioDeviceModule?.run {
+            setMicrophoneMute(on)
+            setSpeakerMute(on)
+        }
+        if (!on) main.postDelayed({ if (watching) callMode() }, 500) // the call took the mode and the loudspeaker with it
+        reactContext.emitDeviceEvent("roomCall", on)
+    }
+
+    private fun watchCalls(on: Boolean) {
+        main.post {
+            if (on == watching) return@post
+            watching = on
+            if (on) {
+                audio.registerAudioRecordingCallback(recordings, main)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.addOnModeChangedListener(ContextCompat.getMainExecutor(reactContext), modes)
+                checkIn(300)
+            } else {
+                audio.unregisterAudioRecordingCallback(recordings)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.removeOnModeChangedListener(modes)
+                main.removeCallbacks(check)
+                if (onCall) setOnCall(false)
+            }
+        }
+    }
+
     /** Called while the app is open (joining a room, going on stage), so a plain startService is allowed. */
     @ReactMethod
     fun start(title: String, mic: Boolean) {
+        watchCalls(true)
         try {
             reactContext.startService(
                 Intent(reactContext, RoomAudioService::class.java).putExtra("title", title).putExtra("mic", mic),
@@ -93,7 +155,7 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
      */
     @ReactMethod
     fun callMode() {
-        val audio = reactContext.getSystemService(AudioManager::class.java) ?: return
+        if (onCall) return // the mode and the loudspeaker are the call's now
         if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) audio.mode = AudioManager.MODE_IN_COMMUNICATION
         // Rooms play on the loudspeaker. Some phones lose that route along with the dropped call mode (voices move to the
         // earpiece), so put back the output LiveKit picked: the speaker, unless a headset is plugged in or paired.
@@ -103,10 +165,16 @@ class RoomAudioModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun stop() {
+        watchCalls(false)
         try {
             reactContext.stopService(Intent(reactContext, RoomAudioService::class.java))
         } catch (e: Exception) {
             Log.w("RoomAudioModule", "Couldn't stop room audio service", e)
         }
+    }
+
+    companion object {
+        /** Our own recorder is running (set from MainApplication's audio module). */
+        @Volatile var micOpen = false
     }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { api, member } from './helpers.ts';
+import { C } from '../src/lib/db.ts';
 
 describe('connections', () => {
   test('request → accept → connected both ways, with notifications', async () => {
@@ -55,6 +56,27 @@ describe('connections', () => {
     expect(await people()).toContain(gone.id);
     expect((await api(gone.token, 'DELETE', '/me')).statusCode).toBe(204);
     expect(await people()).not.toContain(gone.id);
+  });
+
+  test('people: everyone once, not-connected first, my connections last, blocked left out', async () => {
+    const [me, friend, pending, blocked] = await Promise.all([member(), member(), member(), member()]);
+    await api(me.token, 'POST', `/users/${friend.id}/connect`);
+    await api(friend.token, 'POST', `/connections/${me.id}/accept`);
+    await api(me.token, 'POST', `/users/${pending.id}/connect`);
+    await api(me.token, 'PUT', `/users/${blocked.id}/block`);
+    const all: { id: string; connection: string }[] = [];
+    let cursor: string | null = '';
+    while (cursor !== null) {
+      const p: { items: typeof all; nextCursor: string | null } = (await api(me.token, 'GET', `/people${cursor && `?cursor=${cursor}`}`)).json();
+      all.push(...p.items);
+      cursor = p.nextCursor;
+    }
+    const ids = all.map(p => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength((await C.users.countDocuments({ onboardingStep: 'done', status: 'active' })) - 2); // not me, not blocked
+    expect(ids).not.toContain(blocked.id);
+    expect(all.find(p => p.id === pending.id)!.connection).toBe('requested');
+    expect(all.at(-1)).toMatchObject({ id: friend.id, connection: 'connected' });
   });
 
   test('my connections and blocked lists', async () => {

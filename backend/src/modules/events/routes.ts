@@ -7,9 +7,9 @@ import { conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
 import { contentChanged } from '../../lib/realtime.ts';
 import { removeUpload, UploadUrl } from '../../lib/storage.ts';
-import { cards, IdParam, limit, typed } from '../../lib/util.ts';
+import { blockedWith, cards, IdParam, limit, typed } from '../../lib/util.ts';
 import { assertRoomText, createRoom } from '../rooms/service.ts';
-import { notify } from '../notifications/service.ts';
+import { notifyAll } from '../notifications/service.ts';
 
 const IST = 5.5 * 3600_000;
 export type Schedule = { cadence: string; time: string; weekday: number | null; date: string | null };
@@ -80,13 +80,12 @@ export async function startDueEvents(now = Date.now()) {
     if ((await redis.set(`evstart:${e._id}:${t}`, '1', 'EX', 7200, 'NX')) !== 'OK') continue;
     const room = await createRoom({ id: e.hostId, fullName: name }, { title: e.title, description: e.description, interest: null, eventId: e._id });
     await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id } });
-    // The host too: their room is open and waiting for them
-    const going = await C.eventRsvps.distinct('userId', { eventId: e._id });
-    await notify([...new Set([e.hostId as string, ...going])], 'event', {
-      entityId: room.id,
-      data: { title: e.title, eventId: e._id },
-      push: { title: `${e.title} is live`, body: 'Your event just started, tap to join' },
-    });
+    // Every member, the host included (their room is open and waiting). Not awaited: the next due event shouldn't wait for it
+    notifyAll(
+      'event',
+      { entityId: room.id, data: { title: e.title, eventId: e._id }, push: { title: `${e.title} is live`, body: 'Just started, tap to join' } },
+      await blockedWith(e.hostId),
+    ).catch(err => console.error('[event]', err));
   }
 }
 

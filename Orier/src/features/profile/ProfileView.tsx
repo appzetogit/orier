@@ -15,6 +15,7 @@ import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import type { Profile } from '@services/api';
 import { formatCount, formatMonth } from '@utils/format';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 
 /** What the profile page draws: someone's profile, or yours (no presence / mutuals). */
 export type ViewProfile = Pick<
@@ -32,6 +33,7 @@ export type ViewProfile = Pick<
   | 'photos'
   | 'experiences'
   | 'connectionsCount'
+  | 'thumbsCount'
 > &
   Partial<
     Pick<Profile, 'online' | 'mutualCount' | 'mutualNames' | 'mutualAvatars'>
@@ -137,15 +139,24 @@ export const ProfileView: React.FC<Props> = ({
             </Text>
             <Text style={styles.statLabel}>Connections</Text>
           </Pressable>
+          <View
+            style={styles.stat}
+            accessible
+            accessibilityLabel={`${p.thumbsCount} thumbs up`}
+          >
+            <View style={styles.thumbs}>
+              <MCIcon name="thumb-up" size={20} color={colors.primary} />
+              <Text style={styles.statNum}>{formatCount(p.thumbsCount)}</Text>
+            </View>
+            <Text style={styles.statLabel}>Thumbs up</Text>
+          </View>
         </View>
       </View>
 
       {/* Identity */}
       <View style={styles.nameRow}>
         <Text style={styles.name}>{p.name || 'Your name'}</Text>
-        {p.verified && (
-          <MCIcon name="check-decagram" size={20} color={colors.primary} />
-        )}
+        <VerifiedBadge on={p.verified} size={20} />
       </View>
       {!!(p.position || p.company) && (
         <Text style={styles.headline}>
@@ -360,6 +371,7 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'center',
     },
     stat: { alignItems: 'center', paddingHorizontal: 14 },
+    thumbs: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     statNum: { fontSize: 26, fontWeight: '800', color: colors.text },
     statLabel: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
 

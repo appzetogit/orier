@@ -109,8 +109,33 @@ export default async function users(fastify: FastifyInstance) {
       ids = [...near, ...fresh].slice(0, 10);
       await redis.set(`sugg:${me}`, JSON.stringify(ids), 'EX', 300);
     }
+    // `people` is for app versions up to 1.0.2; newer ones page through GET /people
     const [people, events, rooms] = await Promise.all([peopleCards(me, ids), upcomingEvents(me), liveRooms(undefined, 10)]);
     return { people, events, liveRooms: rooms };
+  });
+
+  // Everyone on Orier, newest first: people I'm not connected with, then my connections (their cursors start with "c:")
+  app.get('/people', { schema: { querystring: z.object({ cursor: z.string().regex(/^(c:)?[0-9a-f-]{36}$/).optional() }) } }, async req => {
+    const me = req.user.id;
+    const size = 20;
+    const { cursor } = req.query;
+    const inMine = !!cursor?.startsWith('c:');
+    const after = cursor?.replace('c:', '');
+    const [mine, blocked] = await Promise.all([C.connections.distinct('otherId', { userId: me, status: 'accepted' }), blockedWith(me)]);
+    const skip = [me, ...blocked];
+    const find = (which: object, from: string | undefined, max: number) =>
+      C.users
+        .find({ onboardingStep: 'done', status: 'active', _id: { ...which, ...(from && { $lt: from }) } }, { projection: { _id: 1 }, sort: { _id: -1 }, limit: max })
+        .map(u => u._id)
+        .toArray();
+    const ids = inMine ? [] : await find({ $nin: [...skip, ...mine] }, after, size);
+    let nextCursor = ids.length === size ? ids.at(-1)! : null;
+    if (!nextCursor) {
+      const connected = await find({ $in: mine, $nin: skip }, inMine ? after : undefined, size - ids.length);
+      ids.push(...connected);
+      if (ids.length === size) nextCursor = `c:${connected.at(-1)}`;
+    }
+    return { items: await peopleCards(me, ids), nextCursor };
   });
 
   app.get('/explore', async req => {
@@ -173,7 +198,7 @@ export default async function users(fastify: FastifyInstance) {
     return {
       id, name: u.fullName, avatar: u.avatarUrl ?? null, verified: u.verified, position: u.position, company: u.company, location: u.location,
       linkedin: u.linkedin, instagram: u.instagram, website: u.website, extraLinks: u.extraLinks, bio: u.bio, about: u.about,
-      photos: u.photos, experiences: u.experiences, connectionsCount: u.connectionsCount,
+      photos: u.photos, experiences: u.experiences, connectionsCount: u.connectionsCount, thumbsCount: u.thumbsCount ?? 0,
       connection: state(id), alert: !!alert, mutualCount: m.count, mutualNames: m.names, mutualAvatars: m.avatars, online: online.has(id),
     };
   });

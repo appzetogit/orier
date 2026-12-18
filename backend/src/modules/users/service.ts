@@ -11,7 +11,7 @@ export const newUser = (id: string, phone: string) => {
     _id: id, phone, fullName: '', gender: null, dob: null, position: '', company: '', location: '', avatarUrl: null,
     bio: '', about: '', website: '', linkedin: '', instagram: '', extraLinks: [], photos: [], experiences: [], experienceYears: 0,
     verified: false, superUser: false, status: 'active', statusReason: null, suspendedUntil: null, onboardingStep: 'personal',
-    consentAt: null, termsVersion: null, privacyVersion: null, connectionsCount: 0, createdAt: now, lastActiveAt: now, deletedAt: null,
+    consentAt: null, termsVersion: null, privacyVersion: null, connectionsCount: 0, thumbsCount: 0, createdAt: now, lastActiveAt: now, deletedAt: null,
   };
 };
 
@@ -49,6 +49,7 @@ export async function deleteAccount(userId: string) {
     C.liveAlerts.deleteMany({ $or: [{ userId }, { targetId: userId }] }),
     C.notifications.deleteMany({ $or: [{ userId }, { actorId: userId }] }),
     C.eventRsvps.deleteMany({ userId }),
+    C.thumbs.deleteMany({ toId: userId }),
     removeEvents({ hostId: userId }), // events they hosted go with them
   ]);
   const { _id, createdAt, lastActiveAt, ...blank } = newUser(userId, `deleted:${userId}`);

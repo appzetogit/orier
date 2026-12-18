@@ -2,22 +2,27 @@ import type { Document, Filter, FindOptions } from 'mongodb';
 import { C, out, uuid7 } from '../../lib/db.ts';
 import { AppError, badRequest, forbidden, notFound } from '../../lib/errors.ts';
 import { getSettings } from '../../lib/settings.ts';
-import { cards, CARD, toCard, today } from '../../lib/util.ts';
+import { blockedWith, cards, CARD, toCard, today } from '../../lib/util.ts';
 import { closeAudio, joinToken, livekitUrl, setCanPublish } from '../../lib/livekit.ts';
 import { leaveRoomChannel, roomsChanged, toAdmins, toRoom } from '../../lib/realtime.ts';
 import type { AuthUser } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
-import { notify } from '../notifications/service.ts';
+import { notifyAll } from '../notifications/service.ts';
 import { redis } from '../../lib/redis.ts';
 
 type Role = 'host' | 'speaker' | 'listener';
 export const memberId = (roomId: string, userId: string) => `${roomId}:${userId}`;
 
-/** Participants as the room screens draw them: card + role + hand. */
+/** What a participant is doing in the room, next to their card. */
+export const seat = (p: Document) => ({
+  role: p.role as Role, handRaised: !!p.handRaised, invited: !!p.invited, onCall: !!p.onCall, thumbs: (p.thumbs as number | undefined) ?? 0,
+});
+
+/** Participants as the room screens draw them: card + seat. */
 export async function members(filter: Filter<Document & { _id: string }>, opts?: FindOptions) {
   const ps = await C.participants.find(filter, opts).toArray();
   const card = await cards(ps.map(p => p.userId));
-  return ps.map(p => ({ ...card(p.userId), role: p.role as Role, handRaised: !!p.handRaised, invited: !!p.invited }));
+  return ps.map(p => ({ ...card(p.userId), ...seat(p) }));
 }
 
 /** Host(s) first, then speakers in the order they came up. */
@@ -72,12 +77,16 @@ export async function requireHost(roomId: string, userId: string) {
 
 /** Puts the user in the room (leaving any other) and returns their audio token. */
 export async function joinRoom(roomId: string, user: AuthUser) {
-  const room = await C.rooms.findOne({ _id: roomId }, { projection: { hostId: 1, status: 1 } });
+  const room = await C.rooms.findOne({ _id: roomId }, { projection: { hostId: 1, ownerId: 1, eventId: 1, status: 1 } });
   if (!room || room.status !== 'live') throw notFound('This room has ended');
   const _id = memberId(roomId, user.id);
   const prev = await C.participants.findOne({ _id });
   if (prev?.kicked) throw forbidden('The host removed you from this room');
-  const role: Role = room.hostId === user.id ? 'host' : 'listener';
+  // Whoever opened the room comes back as its host, even after hosting passed on while they were out (see handOver)
+  const owner = user.id === (room.ownerId ?? room.hostId);
+  // Event rooms are round tables: everyone comes in on stage, muted.
+  // ponytail: so maxSpeakers doesn't apply to them, maxRoomMembers does; page the stage if events reach several hundred people
+  const role: Role = owner || room.hostId === user.id ? 'host' : room.eventId ? 'speaker' : 'listener';
   const entering = !prev || !!prev.leftAt;
   if (entering) {
     // Take a seat atomically before anything else: people racing for the last seat can't overfill the room.
@@ -99,10 +108,9 @@ export async function joinRoom(roomId: string, user: AuthUser) {
           .insertOne({ _id, roomId, userId: user.id, role, handRaised: false, invited: false, joinedAt: new Date(), leftAt: null, kicked: false })
           .then(() => true, (e: { code?: number }) => (e.code === 11000 ? false : Promise.reject(e)))
       : prev.leftAt
-        ? // Hosting isn't kept for a comeback: it passed on when they left (see handOver); only the room's host is host again
-          (await C.participants.updateOne(
+        ? (await C.participants.updateOne(
             { _id, leftAt: { $ne: null } },
-            { $set: { role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false } },
+            { $set: { role, leftAt: null, joinedAt: new Date(), handRaised: false, invited: false, onCall: false } },
           )).modifiedCount > 0
         : false;
   } finally {
@@ -119,6 +127,8 @@ export async function joinRoom(roomId: string, user: AuthUser) {
       { returnDocument: 'after', projection: { listeners: 1 } },
     );
     await emitMember(roomId, user.id);
+    // Back in charge: they are the room's listed host again (whoever stood in stays a co-host)
+    if (owner && room.hostId !== user.id) await listHost(roomId, room.hostId, user.id);
     toAdmins('room.updated', { id: roomId, patch: { listeners: r?.listeners ?? 0 } });
     roomsChanged();
   }
@@ -172,9 +182,13 @@ async function handOver(roomId: string, leftId: string) {
     await setCanPublish(roomId, nextId, true);
     await emitMember(roomId, nextId);
   }
-  // The room's listed host (home cards, room details) is whoever runs it now
-  if ((await C.rooms.updateOne({ _id: roomId, hostId: leftId }, { $set: { hostId: nextId } })).modifiedCount)
-    toRoom(roomId, 'room.host', { roomId, host: (await cards([nextId]))(nextId) });
+  await listHost(roomId, leftId, nextId);
+}
+
+/** The room's listed host (home cards, room details) is whoever runs it now. */
+async function listHost(roomId: string, from: string, to: string) {
+  if ((await C.rooms.updateOne({ _id: roomId, hostId: from }, { $set: { hostId: to } })).modifiedCount)
+    toRoom(roomId, 'room.host', { roomId, host: (await cards([to]))(to) });
 }
 
 export async function leaveAll(userId: string) {
@@ -207,17 +221,18 @@ export async function emitMember(roomId: string, userId: string) {
 export async function roomDetail(roomId: string, meId: string) {
   const room = await C.rooms.findOne({ _id: roomId });
   if (!room) throw notFound('Room not found');
-  const [card, reported, me, stage, audience] = await Promise.all([
+  const [card, reported, me, stage, audience, thumbed] = await Promise.all([
     cards([room.hostId]),
     C.reports.findOne({ roomId, reporterId: meId }, { projection: { _id: 1 } }),
     C.participants.findOne({ _id: memberId(roomId, meId), leftAt: null }, { projection: { _id: 0, role: 1, handRaised: 1, invited: 1 } }),
     stageOf(roomId),
     members({ roomId, leftAt: null, role: 'listener' }, { sort: { handRaised: -1, joinedAt: 1 }, limit: 100 }),
+    C.thumbs.distinct('toId', { roomId, fromId: meId }), // who I gave a thumbs up here
   ]);
   return {
     id: room._id, title: room.title, description: room.description, interest: room.interest, status: room.status,
     startedAt: room.startedAt, endedAt: room.endedAt, whatsappLink: room.whatsappLink, listeners: room.listeners, eventId: room.eventId,
-    host: card(room.hostId), reported: !!reported, me: me ?? null, stage, audience,
+    host: card(room.hostId), reported: !!reported, me: me ?? null, stage, audience, thumbed,
   };
 }
 
@@ -237,7 +252,7 @@ export async function createRoom(host: Pick<AuthUser, 'id' | 'fullName'>, o: { t
   if (present) await leaveAll(host.id);
   const now = new Date();
   const doc = {
-    _id: uuid7(), title: o.title, description: o.description, interest: o.interest, hostId: host.id, eventId: o.eventId ?? null,
+    _id: uuid7(), title: o.title, description: o.description, interest: o.interest, hostId: host.id, ownerId: host.id, eventId: o.eventId ?? null,
     status: 'live', startedAt: now, endedAt: null, endedBy: null, whatsappLink: '', featured: false,
     listeners: present ? 1 : 0, peakListeners: present ? 1 : 0, totalJoins: present ? 1 : 0, emptySince: present ? null : now,
   };
@@ -252,13 +267,12 @@ export async function createRoom(host: Pick<AuthUser, 'id' | 'fullName'>, o: { t
   toAdmins('room.started', room);
   roomsChanged();
   await activity('room.start', `${host.fullName} started “${o.title}”`, `/admin/rooms/${id}`);
-  // People who turned on alerts for this host. ponytail: inline fan-out; move to a queue if hosts get 100k+ alert subscribers
-  const fans = await C.liveAlerts.distinct('userId', { targetId: host.id });
-  notify(fans, 'room_live', {
-    actorId: host.id,
-    entityId: id,
-    data: { title: o.title },
-    push: { title: `${host.fullName} is live on Orier`, body: o.title },
-  }).catch(err => console.error('[room_live]', err));
+  // Every member hears about it. An event announces itself once its room is linked (startDueEvents)
+  if (!o.eventId)
+    notifyAll(
+      'room_live',
+      { actorId: host.id, entityId: id, data: { title: o.title }, push: { title: `${host.fullName} is live on Orier`, body: o.title } },
+      [host.id, ...(await blockedWith(host.id))],
+    ).catch(err => console.error('[room_live]', err));
   return room;
 }

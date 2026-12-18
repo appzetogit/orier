@@ -20,6 +20,7 @@ import { HomeStackParamList } from '@navigation/types';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@services/api';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { formatCount, timeOfDay } from '@utils/format';
 import { formatDuration } from './roomFormat';
 import { linkHost } from './link';
@@ -100,7 +101,12 @@ export const RoomDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
                 style={styles.hostAvatar}
               />
               <View style={styles.flex}>
-                <Text style={styles.hostName}>{r.host.name}</Text>
+                <View style={styles.hostNameRow}>
+                  <Text style={styles.hostName} numberOfLines={1}>
+                    {r.host.name}
+                  </Text>
+                  <VerifiedBadge on={r.host.verified} />
+                </View>
                 <Text style={styles.hostSub}>Room host</Text>
               </View>
               <View style={styles.hostTag}>
@@ -313,7 +319,13 @@ const getStyles = (colors: typeof lightColors) =>
       borderRadius: 20,
       backgroundColor: colors.border,
     },
-    hostName: { fontSize: 14, fontWeight: '700', color: colors.text },
+    hostNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    hostName: {
+      flexShrink: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.text,
+    },
     hostSub: { fontSize: 12, color: colors.textSecondary },
     hostTag: {
       backgroundColor: colors.primaryLight,

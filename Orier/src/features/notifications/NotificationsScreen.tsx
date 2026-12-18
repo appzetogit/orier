@@ -12,6 +12,7 @@ import {
 import { PopoverMenu } from '@components/PopoverMenu';
 import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useNavigation } from '@react-navigation/native';
@@ -290,6 +291,11 @@ const NotificationRow: React.FC<{
         <View style={styles.textRow}>
           <Text style={styles.text}>
             {n.actor && <Text style={styles.actor}>{n.actor.name} </Text>}
+            {n.actor?.verified && (
+              <>
+                <VerifiedBadge on size={13} />{' '}
+              </>
+            )}
             {line(n)}
           </Text>
           {unread && (

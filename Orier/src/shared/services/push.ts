@@ -9,6 +9,7 @@ import {
 import { api } from './api';
 import { appStorage } from './storage';
 import { navigationRef } from '../../navigation/navigationRef';
+import { canJoin } from '../../features/rooms/roomSession';
 
 // ponytail: Android only until GoogleService-Info.plist is added (iOS is unlinked in react-native.config.js)
 const enabled = Platform.OS === 'android';
@@ -25,15 +26,17 @@ const askPermission = async () =>
   Number(Platform.Version) < 33 ||
   (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)) === 'granted';
 
-/** Tapped push → the chat it's about, else the notifications list. */
-const open = (msg: { data?: Record<string, unknown> } | null) => {
+/** Tapped push → the chat or live room it's about, else the notifications list. */
+const open = async (msg: { data?: Record<string, unknown> } | null) => {
   if (!msg || !navigationRef.isReady()) return;
   const { kind, entityId } = msg.data ?? {};
-  // Same nested routes as useAppNavigation's openChat / openNotifications
+  // Same nested routes as useAppNavigation's openChat / openRoom / openNotifications
   const nav = navigationRef as any;
   if ((kind === 'dm' || kind === 'dm_request') && typeof entityId === 'string')
     nav.navigate('MainTabs', { screen: 'Chat', params: { screen: 'ChatDetail', params: { id: entityId }, initial: false } });
-  else nav.navigate('MainTabs', { screen: 'Home', params: { screen: 'Notifications', initial: false } });
+  else if ((kind === 'room_live' || kind === 'event') && typeof entityId === 'string') {
+    if (await canJoin(entityId)) nav.navigate('MainTabs', { screen: 'Home', params: { screen: 'Room', params: { id: entityId }, initial: false } });
+  } else nav.navigate('MainTabs', { screen: 'Home', params: { screen: 'Notifications', initial: false } });
 };
 
 /** After sign-in / session restore: ask permission once, send this phone's FCM token to the server. */

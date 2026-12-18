@@ -58,6 +58,10 @@ class MainApplication : Application(), ReactApplication {
       .setUseHardwareNoiseSuppressor(false)
       .setAudioAttributes(audio.audioAttributes)
       .setSamplesReadyCallback(LiveKitReactNative.audioRecordSamplesDispatcher)
+      .setAudioRecordStateCallback(object : JavaAudioDeviceModule.AudioRecordStateCallback {
+        override fun onWebRtcAudioRecordStart() { RoomAudioModule.micOpen = true }
+        override fun onWebRtcAudioRecordStop() { RoomAudioModule.micOpen = false }
+      })
       .createAudioDeviceModule()
     // Pushes post here (firebase.json); without it FCM uses a silent "Miscellaneous" fallback channel
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)

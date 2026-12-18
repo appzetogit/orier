@@ -37,12 +37,12 @@ const COPY = {
   },
   daily: {
     heading: 'Daily Event',
-    sub: 'Happens every day at the same time. Your room opens by itself and everyone who tapped Remind me gets a notification.',
+    sub: 'Happens every day at the same time. Your room opens by itself and everyone on Orier gets a notification.',
     cta: 'Create daily event',
   },
   weekly: {
     heading: 'Weekly Event',
-    sub: 'Happens once a week on the day you pick. Your room opens by itself and everyone who tapped Remind me gets a notification.',
+    sub: 'Happens once a week on the day you pick. Your room opens by itself and everyone on Orier gets a notification.',
     cta: 'Create weekly event',
   },
 };

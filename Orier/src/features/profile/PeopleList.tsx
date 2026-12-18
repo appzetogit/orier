@@ -3,12 +3,12 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, FlatList, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
-import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import type { Card, Page } from '@services/api';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { ScreenHeader } from '@components/ScreenHeader';
 import { useDebounced } from '@hooks/useDebounced';
 import { useRefreshOnFocus } from '@hooks/useRefreshOnFocus';
@@ -99,7 +99,7 @@ export const PeopleList: React.FC<Props> = ({ title, queryKey, fetch, searchPlac
                   <Text style={styles.name} numberOfLines={1}>
                     {item.name}
                   </Text>
-                  {item.verified && <MCIcon name="check-decagram" size={14} color={colors.primary} />}
+                  <VerifiedBadge on={item.verified} />
                 </View>
                 {!!item.role && (
                   <Text style={styles.role} numberOfLines={1}>

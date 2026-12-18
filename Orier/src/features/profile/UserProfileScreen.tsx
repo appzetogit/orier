@@ -62,7 +62,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const qc = useQueryClient();
-  const { openChat } = useAppNavigation();
+  const { messageUser } = useAppNavigation();
   const { id, name } = profile;
   const conn = useConnection(id, profile.connection);
   const [opening, setOpening] = useState(false);
@@ -97,11 +97,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
 
   const message = () => {
     setOpening(true);
-    api
-      .openConversation(id)
-      .then(c => openChat(c.id))
-      .catch(e => showError(e))
-      .finally(() => setOpening(false));
+    messageUser(id).finally(() => setOpening(false));
   };
 
   const setAlert = (on: boolean) =>
@@ -133,7 +129,7 @@ const Loaded: React.FC<{ profile: Profile; onBlocked: () => void }> = ({
       api
         .setBlocked(id, true)
         .then(() => {
-          qc.invalidateQueries({ queryKey: ['home'] });
+          qc.invalidateQueries({ queryKey: ['people'] });
           qc.invalidateQueries({ queryKey: ['explore'] });
           notify(`${name} is blocked`);
           onBlocked();

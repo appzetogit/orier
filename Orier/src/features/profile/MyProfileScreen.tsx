@@ -54,6 +54,7 @@ export const MyProfileScreen: React.FC<Props> = ({ navigation }) => {
     photos: me.photos,
     experiences: me.experiences,
     connectionsCount: me.connectionsCount,
+    thumbsCount: me.thumbsCount,
   };
 
   return (

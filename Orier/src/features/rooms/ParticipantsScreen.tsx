@@ -18,6 +18,7 @@ import { HomeStackParamList } from '@navigation/types';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { api, type Participant } from '@services/api';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { showError } from '@components/DialogHost';
 import { useDebounced } from '@hooks/useDebounced';
 import { useAuthStore } from '../auth/authStore';
@@ -28,7 +29,9 @@ import { usePullToRefresh } from '@hooks/usePullToRefresh';
 type Props = NativeStackScreenProps<HomeStackParamList, 'RoomParticipants'>;
 
 const status = (p: Participant, mic: MicState) =>
-  p.handRaised
+  p.onCall
+    ? 'On a phone call'
+    : p.handRaised
     ? 'Hand raised'
     : p.role === 'listener'
     ? 'Listening'
@@ -175,20 +178,20 @@ export const ParticipantsScreen: React.FC<Props> = ({ navigation, route }) => {
                       </Text>
                     </View>
                   )}
-                  {(m || item.handRaised) && (
-                    <SpeakerBadge
-                      mic={m ?? 'off'}
-                      handRaised={item.handRaised}
-                      host={item.role === 'host'}
-                      size={18}
-                    />
-                  )}
+                  <SpeakerBadge
+                    mic={m}
+                    handRaised={item.handRaised}
+                    onCall={item.onCall}
+                    host={item.role === 'host'}
+                    size={18}
+                  />
                 </View>
                 <View style={styles.flex}>
                   <View style={styles.nameRow}>
                     <Text style={styles.name} numberOfLines={1}>
                       {isMe ? `${item.name} (You)` : item.name}
                     </Text>
+                    <VerifiedBadge on={item.verified} />
                     {item.role === 'host' && (
                       <View style={styles.hostTag}>
                         <Text style={styles.hostTagText}>Host</Text>

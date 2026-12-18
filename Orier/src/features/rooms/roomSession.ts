@@ -1,9 +1,10 @@
 import { useEffect, useReducer } from 'react';
-import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { AudioSession } from '@livekit/react-native';
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import { create } from 'zustand';
-import type { JoinedRoom } from '@services/api';
+import { api, type JoinedRoom } from '@services/api';
+import type { ApiError } from '@services/apiClient';
 import { confirmDialog, permissionDialog } from '@components/DialogHost';
 import { report } from '@services/diagnostics';
 
@@ -30,14 +31,31 @@ const audio = () => {
 };
 let connectedTo: string | null = null;
 
-/** Room you're in (null = none); `open` = the room screen is showing; `unread` = chat messages since you last had the chat open. */
-export const useActiveRoom = create<{ id: string | null; title: string; open: boolean; chatOpen: boolean; unread: number }>(() => ({
+/**
+ * Room you're in (null = none); `open` = the room screen is showing; `unread` = chat messages since you last had the chat
+ * open; `onCall` = you're on a phone call.
+ */
+export const useActiveRoom = create<{ id: string | null; title: string; open: boolean; chatOpen: boolean; unread: number; onCall: boolean }>(() => ({
   id: null,
   title: '',
   open: false,
   chatOpen: false,
   unread: 0,
+  onCall: false,
 }));
+
+/** Tells the room we're on a call (phone icon instead of the mic) or back from it. */
+async function tellCall() {
+  const { id, onCall } = useActiveRoom.getState();
+  if (!id) return;
+  // No status = never reached the server (a call can take mobile data down with it): try again
+  await api.setOnCall(id, onCall).catch((e: ApiError) => e.status || setTimeout(tellCall, 5000));
+}
+// RoomAudio.kt has already cut the mic and the room's sound by the time this arrives
+DeviceEventEmitter.addListener('roomCall', (onCall: boolean) => {
+  useActiveRoom.setState({ onCall });
+  tellCall();
+});
 
 // Android foreground service (RoomAudioService.kt): audio and mic keep going with the app in the background
 const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => void; callMode: () => void } | undefined =
@@ -45,7 +63,8 @@ const RoomAudio: { start: (title: string, mic: boolean) => void; stop: () => voi
 
 export async function enterRoom({ room, token, livekitUrl }: JoinedRoom) {
   useActiveRoom.setState(s => ({ id: room.id, title: room.title, unread: s.id === room.id ? s.unread : 0 }));
-  if (connectedTo === room.id || !token || !livekitUrl) return;
+  // Still connected (or reconnecting). Audio that was lost for good, like after a long call without data, connects again
+  if ((connectedTo === room.id && audio().state !== ConnectionState.Disconnected) || !token || !livekitUrl) return;
   await leaveAudio();
   connectedTo = room.id;
   try {

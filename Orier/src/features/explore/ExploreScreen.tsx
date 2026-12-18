@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
-import { PersonCard } from '../home/HomeScreen';
+import { PeopleRow, PersonCard, useEveryone } from '../home/HomeScreen';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -43,8 +43,12 @@ export const ExploreScreen: React.FC = () => {
   const searching = Object.values(params).some(Boolean);
   const filtered = Object.values(searchParams(filters)).some(Boolean);
 
-  const rows = useQuery({ queryKey: ['explore'], queryFn: api.explore });
-  useRefreshOnFocus(rows.refetch);
+  const nearby = useQuery({
+    queryKey: ['explore'],
+    queryFn: api.explore,
+  }).data?.find(r => r.id === 'nearby');
+  const everyone = useEveryone();
+  useRefreshOnFocus(everyone.refetch);
   const results = useInfiniteQuery({
     queryKey: ['search', params],
     queryFn: ({ pageParam }) => api.search({ ...params, cursor: pageParam }),
@@ -55,7 +59,7 @@ export const ExploreScreen: React.FC = () => {
     placeholderData: keepPreviousData,
   });
   const people = results.data?.pages.flatMap(p => p.items) ?? [];
-  const active = searching ? results : rows;
+  const active = searching ? results : everyone;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -150,23 +154,28 @@ export const ExploreScreen: React.FC = () => {
             )}
           </>
         ) : (
-          rows.data?.map(row => (
-            <View key={row.id}>
-              <Text style={[styles.pad, styles.rowTitle]}>{row.title}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hRow}
-              >
-                {row.people.map(p => (
-                  <PersonCard key={p.id} person={p} />
-                ))}
-              </ScrollView>
-            </View>
-          ))
+          <>
+            {nearby && (
+              <>
+                <Text style={[styles.pad, styles.rowTitle]}>
+                  {nearby.title}
+                </Text>
+                <PeopleRow people={nearby.people} />
+              </>
+            )}
+            {everyone.people.length > 0 && (
+              <>
+                <Text style={[styles.pad, styles.rowTitle]}>New on Orier</Text>
+                <PeopleRow
+                  people={everyone.people}
+                  onEnd={everyone.loadMore}
+                />
+              </>
+            )}
+          </>
         )}
 
-        {!searching && rows.data && !rows.data.length && (
+        {!searching && everyone.data && !everyone.people.length && (
           <View style={styles.empty}>
             <Icon name="people-outline" size={28} color={colors.textMuted} />
             <Text style={styles.emptyText}>
@@ -207,7 +216,6 @@ const getStyles = (colors: typeof lightColors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: 32 },
     pad: { paddingHorizontal: 20 },
-    hRow: { paddingHorizontal: 20, gap: 10 },
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',

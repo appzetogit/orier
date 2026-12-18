@@ -4,6 +4,7 @@ import {
   View,
   Text,
   ScrollView,
+  FlatList,
   Pressable,
   StyleSheet,
   RefreshControl,
@@ -12,10 +13,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { OrierHeader } from '@components/OrierHeader';
 import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { confirmDialog, showError } from '@components/DialogHost';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
@@ -69,9 +75,11 @@ export const HomeScreen: React.FC = () => {
   const navigation = useHomeNavigation();
   const home = useQuery({ queryKey: ['home'], queryFn: api.home });
   const config = useConfig();
+  const everyone = useEveryone();
   useRefreshOnFocus(home.refetch);
+  useRefreshOnFocus(everyone.refetch);
   const pull = usePullToRefresh(() =>
-    Promise.all([home.refetch(), config.refetch()]),
+    Promise.all([home.refetch(), everyone.refetch(), config.refetch()]),
   );
   const data = home.data;
 
@@ -103,7 +111,7 @@ export const HomeScreen: React.FC = () => {
           <QueryState error={home.error} onRetry={home.refetch} />
         ) : (
           <>
-            {data.people.length > 0 && (
+            {everyone.people.length > 0 && (
               <>
                 <SectionHeader
                   title="People to connect with"
@@ -111,15 +119,10 @@ export const HomeScreen: React.FC = () => {
                   boxed
                   onAction={() => navigation.getParent()?.navigate('Explore')}
                 />
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.hRow}
-                >
-                  {data.people.map(p => (
-                    <PersonCard key={p.id} person={p} />
-                  ))}
-                </ScrollView>
+                <PeopleRow
+                  people={everyone.people}
+                  onEnd={everyone.loadMore}
+                />
               </>
             )}
 
@@ -265,20 +268,60 @@ const CONNECT_LABEL = {
   none: 'Connect',
   requested: 'Requested',
   incoming: 'Accept',
-  connected: 'Connected',
+  connected: 'Message',
 } as const;
 const CONNECT_ICON = {
   none: 'person-add-outline',
   requested: 'checkmark',
   incoming: 'checkmark-done',
-  connected: 'people',
+  connected: 'chatbubble-ellipses-outline',
 } as const;
+
+/** Everyone on Orier, not-yet-connected people first; Home and Explore show the same list. */
+export const useEveryone = () => {
+  const q = useInfiniteQuery({
+    queryKey: ['people'],
+    queryFn: ({ pageParam }) => api.people(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: last => last.nextCursor ?? undefined,
+  });
+  const items = q.data?.pages.flatMap(p => p.items) ?? [];
+  return {
+    ...q,
+    // Someone who connects between two page loads is in both halves of the list: show them once
+    people: [...new Map(items.map(p => [p.id, p])).values()],
+    loadMore: () => {
+      if (q.hasNextPage && !q.isFetching) q.fetchNextPage();
+    },
+  };
+};
+
+const CardGap = () => <View style={{ width: CARD_GAP }} />;
+
+export const PeopleRow: React.FC<{ people: Person[]; onEnd?: () => void }> = ({
+  people,
+  onEnd,
+}) => {
+  const styles = useStyles(getStyles);
+  return (
+    <FlatList
+      horizontal
+      data={people}
+      keyExtractor={p => p.id}
+      renderItem={({ item }) => <PersonCard person={item} />}
+      ItemSeparatorComponent={CardGap}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.hRow}
+      onEndReached={onEnd}
+    />
+  );
+};
 
 export const PersonCard: React.FC<{ person: Person }> = ({ person }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
-  const { openProfile } = useAppNavigation();
+  const { openProfile, messageUser } = useAppNavigation();
   const conn = useConnection(person.id, person.connection);
 
   const cardW = (width - H_PAD - CARD_GAP * 3) / VISIBLE_CARDS;
@@ -290,7 +333,7 @@ export const PersonCard: React.FC<{ person: Person }> = ({ person }) => {
       ? conn.withdraw
       : conn.state === 'incoming'
       ? conn.accept
-      : undefined;
+      : () => messageUser(person.id);
 
   return (
     <Pressable
@@ -306,9 +349,12 @@ export const PersonCard: React.FC<{ person: Person }> = ({ person }) => {
           { width: avatar, height: avatar, borderRadius: avatar / 2 },
         ]}
       />
-      <Text style={styles.personName} numberOfLines={1}>
-        {person.name}
-      </Text>
+      <View style={styles.personNameRow}>
+        <Text style={styles.personName} numberOfLines={1}>
+          {person.name}
+        </Text>
+        <VerifiedBadge on={person.verified} size={12} />
+      </View>
       <Text style={styles.personRole} numberOfLines={1}>
         {person.role}
       </Text>
@@ -328,7 +374,7 @@ export const PersonCard: React.FC<{ person: Person }> = ({ person }) => {
           />
         }
         onPress={onConnect}
-        disabled={conn.busy || !onConnect}
+        disabled={conn.busy}
         style={styles.connect}
         textStyle={styles.connectText}
       />
@@ -378,8 +424,6 @@ const EventCard: React.FC<{ event: OrierEvent }> = ({ event }) => {
           {event.live && <LiveBadge />}
         </View>
         <View style={styles.metaRow}>
-          <MetaChip icon="people" label={`${event.rsvps} going`} />
-          <Text style={styles.sep}>•</Text>
           <MetaChip icon="calendar-outline" label={formatSchedule(event)} />
         </View>
         <Text style={styles.eventDesc} numberOfLines={2}>
@@ -447,6 +491,7 @@ export const RoomCard: React.FC<{ room: LiveRoom }> = ({ room }) => {
       <View style={styles.metaRow}>
         <Icon name="people" size={12} color={colors.primary} />
         <Text style={styles.publicText}>{room.host.name}</Text>
+        <VerifiedBadge on={room.host.verified} size={12} />
         <View style={styles.greenDot} />
         <Text style={styles.activeText}>{room.listeners} Active</Text>
       </View>
@@ -534,7 +579,7 @@ const getStyles = (colors: typeof lightColors) =>
       color: colors.textSecondary,
     },
     pad: { paddingHorizontal: 20 },
-    hRow: { paddingHorizontal: 20, gap: 10 },
+    hRow: { paddingHorizontal: 20 },
 
     greeting: {
       fontSize: 20,
@@ -613,8 +658,14 @@ const getStyles = (colors: typeof lightColors) =>
       paddingHorizontal: 6,
     },
     personAvatar: { backgroundColor: colors.border },
-    personName: {
+    personNameRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
       marginTop: 6,
+    },
+    personName: {
+      flexShrink: 1,
       fontSize: 11,
       fontWeight: '700',
       color: colors.text,
@@ -661,7 +712,6 @@ const getStyles = (colors: typeof lightColors) =>
       gap: 4,
       marginTop: 6,
     },
-    sep: { fontSize: 10, color: colors.textMuted },
     eventDesc: {
       marginTop: 8,
       fontSize: 13,

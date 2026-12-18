@@ -30,6 +30,7 @@ import { useSocketEvent } from '@services/socket';
 import { usePhotoPicker } from '@hooks/usePhotoPicker';
 import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
+import { VerifiedBadge } from '@components/VerifiedBadge';
 import { showError } from '@components/DialogHost';
 import { timeOfDay } from '@utils/format';
 import { useAuthStore } from '../auth/authStore';
@@ -192,9 +193,12 @@ export const ChatDetailScreen: React.FC<Props> = ({ navigation, route }) => {
             style={styles.avatar}
           />
           <View style={styles.flex}>
-            <Text style={styles.name} numberOfLines={1}>
-              {other.name}
-            </Text>
+            <View style={styles.nameRow}>
+              <Text style={styles.name} numberOfLines={1}>
+                {other.name}
+              </Text>
+              <VerifiedBadge on={other.verified} size={16} />
+            </View>
             <Text style={styles.handle} numberOfLines={1}>
               {other.online ? 'Active now' : other.role}
             </Text>
@@ -455,7 +459,13 @@ const getStyles = (colors: typeof lightColors) =>
       borderRadius: 20,
       backgroundColor: colors.border,
     },
-    name: { fontSize: 16, fontWeight: '700', color: colors.text },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    name: {
+      flexShrink: 1,
+      fontSize: 16,
+      fontWeight: '700',
+      color: colors.text,
+    },
     handle: { fontSize: 12, color: colors.textSecondary },
 
     messages: { padding: 16, gap: 14 },
