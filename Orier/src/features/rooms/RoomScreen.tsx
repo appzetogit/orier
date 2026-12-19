@@ -33,7 +33,7 @@ import {
 import { useSocketEvent } from '@services/socket';
 import { ConfirmModal } from '@components/ConfirmModal';
 import { QueryState } from '@components/QueryState';
-import { VerifiedBadge } from '@components/VerifiedBadge';
+import { TileName } from '@components/VerifiedBadge';
 import { confirmDialog, infoDialog, showError } from '@components/DialogHost';
 import { formatCount } from '@utils/format';
 import { useAuthStore } from '../auth/authStore';
@@ -412,10 +412,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           )}
         </View>
-        {/* Two lines with the tick after the last word, so it never cuts the first name short */}
-        <Text style={styles.name} numberOfLines={2}>
-          {name} <VerifiedBadge on={p.verified} size={12} />
-        </Text>
+        <TileName name={name} verified={p.verified} style={styles.name} />
       </Pressable>
     );
   };

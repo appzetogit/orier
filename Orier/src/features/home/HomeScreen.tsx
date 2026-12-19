@@ -21,7 +21,7 @@ import {
 import { OrierHeader } from '@components/OrierHeader';
 import { Button } from '@components/Button';
 import { QueryState } from '@components/QueryState';
-import { VerifiedBadge } from '@components/VerifiedBadge';
+import { TileName } from '@components/VerifiedBadge';
 import { confirmDialog, showError } from '@components/DialogHost';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
@@ -366,10 +366,7 @@ export const PersonCard: React.FC<{ person: Person; cardW?: number }> = ({
           { width: avatar, height: avatar, borderRadius: avatar / 2 },
         ]}
       />
-      {/* Two lines with the tick after the last word, so it never cuts the first name short */}
-      <Text style={styles.personName} numberOfLines={2}>
-        {person.name} <VerifiedBadge on={person.verified} size={12} />
-      </Text>
+      <TileName name={person.name} verified={person.verified} style={styles.personName} />
       <Text style={styles.personRole} numberOfLines={1}>
         {person.role}
       </Text>
@@ -691,6 +688,7 @@ const getStyles = (colors: typeof lightColors) =>
       gap: 3,
       marginTop: 'auto', // cards in a row share a height: names of one and two lines keep their buttons level
       paddingTop: 5,
+      minHeight: 19,
     },
     mutualText: { fontSize: 7, color: colors.textSecondary },
     connect: {
