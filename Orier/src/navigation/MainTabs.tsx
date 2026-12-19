@@ -15,6 +15,7 @@ import { RoomScreen } from '../features/rooms/RoomScreen';
 import { RoomDetailsScreen } from '../features/rooms/RoomDetailsScreen';
 import { ParticipantsScreen } from '../features/rooms/ParticipantsScreen';
 import { TopicRoomsScreen } from '../features/rooms/TopicRoomsScreen';
+import { canJoin } from '../features/rooms/roomSession';
 import { RoomBar } from '../features/rooms/RoomBar';
 import { useUnreadChats } from '../features/chat/useUnreadChats';
 import { useNavigation } from '@react-navigation/native';
@@ -126,9 +127,12 @@ const CreateButton: React.FC = () => {
       screen: 'Home',
       params: { screen: 'Room', params: { id: joined.room.id, joined } },
     });
-  // A new event shows on Home
-  const openHome = () =>
-    navigation.navigate('MainTabs', { screen: 'Home', params: { screen: 'HomeMain' } });
+  // A daily event is live already: take its host in. A weekly one waits on Home (as does a daily one if they'd rather stay in another room)
+  const openEvent = async (roomId: string | null) =>
+    navigation.navigate('MainTabs', {
+      screen: 'Home',
+      params: roomId && (await canJoin(roomId)) ? { screen: 'Room', params: { id: roomId }, initial: false } : { screen: 'HomeMain' },
+    });
 
   return (
     <>
@@ -152,7 +156,7 @@ const CreateButton: React.FC = () => {
         title="What do you want to host?"
         options={[
           { icon: 'mic-outline', label: 'Host', hint: 'Start a live room now', onPress: () => host('room') },
-          { icon: 'repeat-outline', label: 'Daily event', hint: 'Every day at the same time', onPress: () => host('daily') },
+          { icon: 'repeat-outline', label: 'Daily event', hint: 'Live now, then every day at the same time', onPress: () => host('daily') },
           { icon: 'calendar-outline', label: 'Weekly event', hint: 'Once a week on the day you pick', onPress: () => host('weekly') },
         ]}
         onClose={() => setChoosing(false)}
@@ -162,7 +166,7 @@ const CreateButton: React.FC = () => {
         kind={kind}
         onClose={() => setOpen(false)}
         onCreate={openHostedRoom}
-        onEventCreated={openHome}
+        onEventCreated={openEvent}
       />
     </>
   );

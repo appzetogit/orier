@@ -7,6 +7,7 @@ Object.assign(process.env, {
   MONGODB_URL: process.env.TEST_MONGODB_URL ?? 'mongodb://localhost:27017/orier_test',
   REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:6379/1',
   UPLOAD_DIR: './.test-uploads',
+  SMS_APP_HASHES: 'OurAppHash+',
 });
 
 export default defineConfig({

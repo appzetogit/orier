@@ -366,12 +366,10 @@ export const PersonCard: React.FC<{ person: Person; cardW?: number }> = ({
           { width: avatar, height: avatar, borderRadius: avatar / 2 },
         ]}
       />
-      <View style={styles.personNameRow}>
-        <Text style={styles.personName} numberOfLines={1}>
-          {person.name}
-        </Text>
-        <VerifiedBadge on={person.verified} size={12} />
-      </View>
+      {/* Two lines with the tick after the last word, so it never cuts the first name short */}
+      <Text style={styles.personName} numberOfLines={2}>
+        {person.name} <VerifiedBadge on={person.verified} size={12} />
+      </Text>
       <Text style={styles.personRole} numberOfLines={1}>
         {person.role}
       </Text>
@@ -679,14 +677,9 @@ const getStyles = (colors: typeof lightColors) =>
       paddingHorizontal: 6,
     },
     personAvatar: { backgroundColor: colors.border },
-    personNameRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-      marginTop: 6,
-    },
     personName: {
-      flexShrink: 1,
+      marginTop: 6,
+      textAlign: 'center',
       fontSize: 11,
       fontWeight: '700',
       color: colors.text,
@@ -696,7 +689,8 @@ const getStyles = (colors: typeof lightColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      marginTop: 5,
+      marginTop: 'auto', // cards in a row share a height: names of one and two lines keep their buttons level
+      paddingTop: 5,
     },
     mutualText: { fontSize: 7, color: colors.textSecondary },
     connect: {

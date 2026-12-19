@@ -34,8 +34,9 @@ async function checkCode(phone: string, code: string) {
 export default async function auth(fastify: FastifyInstance) {
   const app = typed(fastify);
 
-  app.post('/auth/otp/send', { schema: { body: z.object({ phone: Phone }) } }, async (req, reply) => {
-    const { phone } = req.body;
+  const SendOtp = z.object({ phone: Phone, appHash: z.string().regex(/^[A-Za-z0-9+/]{11}$/).optional() });
+  app.post('/auth/otp/send', { schema: { body: SendOtp } }, async (req, reply) => {
+    const { phone, appHash } = req.body;
     const [fixedPhone, fixedCode] = config.FIXED_OTP?.split(':') ?? [];
     // Send caps stop SMS-pumping fraud, so the fixed number (no SMS) skips them; wrong-code caps in verify still apply
     if (phone !== fixedPhone) {
@@ -47,7 +48,7 @@ export default async function auth(fastify: FastifyInstance) {
     // ponytail: no SMS_URL = fixed code 123456 so anyone can sign in as any number; set SMS_URL before launch
     const code = phone === fixedPhone ? fixedCode : config.SMS_URL || config.isTest ? String(randomInt(0, 1_000_000)).padStart(6, '0') : '123456';
     await redis.multi().set(`otp:${phone}`, hmac(phone, code).toString('base64'), 'EX', OTP_TTL).del(`otp:t:${phone}`).pfadd(`hll:${today()}:phones`, phone).exec();
-    if (phone !== fixedPhone) await sendOtp(phone, code);
+    if (phone !== fixedPhone) await sendOtp(phone, code, appHash);
     return reply.code(204).send();
   });
 

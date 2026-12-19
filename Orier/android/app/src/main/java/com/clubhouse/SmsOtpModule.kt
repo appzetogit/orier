@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -15,16 +17,28 @@ import com.facebook.react.bridge.ReactMethod
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
+import java.security.MessageDigest
 
 /**
- * SMS User Consent API: no SMS permission and no app hash in the text (the DLT template is fixed).
- * The next SMS with a code shows a one-tap system "Allow" sheet; listen() resolves with the message, or null.
+ * Reads the OTP SMS without any SMS permission; listen() resolves with its text, or null.
+ * An SMS carrying this build's appHash arrives by itself (SMS Retriever). One without it (the server doesn't know this
+ * signing key, see SMS_APP_HASHES) falls back to the one-tap system "Allow" sheet (SMS User Consent).
  */
 class SmsOtpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
   private var promise: Promise? = null
   private var receiver: BroadcastReceiver? = null
 
   override fun getName() = "SmsOtp"
+
+  override fun getConstants() = mapOf("appHash" to appHash())
+
+  /** Google's formula: the first 11 base64 characters of SHA-256("<package> <signing certificate in hex>"). */
+  @Suppress("DEPRECATION")
+  private fun appHash(): String? = runCatching {
+    val cert = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNATURES).signatures!![0].toCharsString()
+    val sha = MessageDigest.getInstance("SHA-256").digest("${ctx.packageName} $cert".toByteArray())
+    Base64.encodeToString(sha, Base64.NO_WRAP).take(11)
+  }.getOrNull()
 
   init {
     ctx.addActivityEventListener(object : BaseActivityEventListener() {
@@ -42,6 +56,7 @@ class SmsOtpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
       override fun onReceive(c: Context, intent: Intent) {
         if (intent.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
         val status = intent.extras?.get(SmsRetriever.EXTRA_STATUS) as? Status
+        intent.extras?.getString(SmsRetriever.EXTRA_SMS_MESSAGE)?.let { return finish(it) }
         val consent = intent.extras?.get(SmsRetriever.EXTRA_CONSENT_INTENT) as? Intent
         val activity = ctx.currentActivity
         if (status?.statusCode != CommonStatusCodes.SUCCESS || consent == null || activity == null) return finish(null)
@@ -51,7 +66,10 @@ class SmsOtpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
     // Sent by Play services, so it has to be exported; SEND_PERMISSION keeps other apps out
     ContextCompat.registerReceiver(ctx, receiver, IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION),
       SmsRetriever.SEND_PERMISSION, null, ContextCompat.RECEIVER_EXPORTED)
-    SmsRetriever.getClient(ctx).startSmsUserConsent(null).addOnFailureListener { finish(null) }
+    SmsRetriever.getClient(ctx).run {
+      startSmsRetriever()
+      startSmsUserConsent(null).addOnFailureListener { finish(null) }
+    }
   }
 
   @ReactMethod

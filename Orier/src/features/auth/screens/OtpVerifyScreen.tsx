@@ -32,7 +32,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
   const [busy, setBusy] = useState(false);
   const keyboardOpen = useKeyboardOpen();
 
-  // Android: the OTP SMS fills the boxes after a one-tap system "Allow" (SmsOtpModule), then verifies
+  // Android: the OTP SMS fills the boxes by itself (SmsOtpModule), then verifies
   const listenForSms = () =>
     NativeModules.SmsOtp?.listen().then((msg: string | null) => {
       const otp = msg?.match(/\b\d{6}\b/)?.[0];

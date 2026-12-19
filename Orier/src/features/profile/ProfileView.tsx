@@ -145,7 +145,7 @@ export const ProfileView: React.FC<Props> = ({
             accessibilityLabel={`${p.thumbsCount} thumbs up`}
           >
             <View style={styles.thumbs}>
-              <MCIcon name="thumb-up" size={20} color={colors.primary} />
+              <Text style={styles.thumbEmoji}>👍</Text>
               <Text style={styles.statNum}>{formatCount(p.thumbsCount)}</Text>
             </View>
             <Text style={styles.statLabel}>Thumbs up</Text>
@@ -372,6 +372,7 @@ const getStyles = (colors: typeof lightColors) =>
     },
     stat: { alignItems: 'center', paddingHorizontal: 14 },
     thumbs: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    thumbEmoji: { fontSize: 20 },
     statNum: { fontSize: 26, fontWeight: '800', color: colors.text },
     statLabel: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
 

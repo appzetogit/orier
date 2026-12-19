@@ -408,17 +408,14 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
           />
           {p.thumbs > 0 && (
             <View style={styles.thumbs}>
-              <MCIcon name="thumb-up" size={10} color={colors.primary} />
-              <Text style={styles.thumbsText}>{formatCount(p.thumbs)}</Text>
+              <Text style={styles.thumbsText}>👍 {formatCount(p.thumbs)}</Text>
             </View>
           )}
         </View>
-        <View style={styles.nameRow}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          <VerifiedBadge on={p.verified} size={12} />
-        </View>
+        {/* Two lines with the tick after the last word, so it never cuts the first name short */}
+        <Text style={styles.name} numberOfLines={2}>
+          {name} <VerifiedBadge on={p.verified} size={12} />
+        </Text>
       </Pressable>
     );
   };
@@ -716,11 +713,7 @@ export const RoomScreen: React.FC<Props> = ({ navigation, route }) => {
             )}
             {!self && (
               <MenuItem
-                icon={
-                  room.thumbed.includes(target.id)
-                    ? 'thumb-up'
-                    : 'thumb-up-outline'
-                }
+                icon="👍"
                 label={
                   room.thumbed.includes(target.id)
                     ? 'Remove thumbs up'
@@ -788,11 +781,15 @@ const MenuItem: React.FC<{
       onPress={onPress}
       accessibilityRole="menuitem"
     >
-      <MCIcon
-        name={icon}
-        size={18}
-        color={danger ? colors.error : colors.textSecondary}
-      />
+      {icon === '👍' ? (
+        <Text style={styles.menuEmoji}>{icon}</Text>
+      ) : (
+        <MCIcon
+          name={icon}
+          size={18}
+          color={danger ? colors.error : colors.textSecondary}
+        />
+      )}
       <Text style={[styles.menuText, danger && styles.menuDanger]}>
         {label}
       </Text>
@@ -920,15 +917,9 @@ const getStyles = (colors: typeof lightColors) =>
       justifyContent: 'center',
     },
     avatarInitial: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
-    nameRow: {
-      marginTop: 6,
-      maxWidth: '100%',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
-    },
     name: {
-      flexShrink: 1,
+      marginTop: 6,
+      textAlign: 'center',
       fontSize: 11,
       fontWeight: '700',
       color: colors.text,
@@ -937,9 +928,7 @@ const getStyles = (colors: typeof lightColors) =>
       position: 'absolute',
       top: -4,
       right: -8,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 2,
+      justifyContent: 'center',
       paddingHorizontal: 5,
       height: 18,
       borderRadius: 9,
@@ -947,6 +936,7 @@ const getStyles = (colors: typeof lightColors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
+    menuEmoji: { width: 18, fontSize: 14, textAlign: 'center' },
     thumbsText: { fontSize: 10, fontWeight: '700', color: colors.primary },
 
     controls: {

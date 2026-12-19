@@ -173,14 +173,19 @@ test('super user events: admin grants the role, the member schedules one, its ro
   expect((await api(host.token, 'POST', '/events', { ...EVENT, cadence: 'weekly' })).statusCode).toBe(400); // weekly needs a day
   const created = await api(host.token, 'POST', '/events', EVENT);
   expect(created.statusCode).toBe(200);
+  // Daily: live the moment it's created, and the job doesn't open this start time a second time
+  const weekly = (await api(host.token, 'POST', '/events', { ...EVENT, cadence: 'weekly', weekday: 0, time: '00:00' })).json();
+  expect(weekly.roomId).toBeNull(); // weekly waits for its day
+  const { roomId } = created.json();
+  expect((await C.rooms.findOne({ _id: roomId }))?.status).toBe('live');
   expect((await api(host.token, 'POST', '/events', EVENT)).statusCode).toBe(409); // a retry after a lost reply makes no twin
   const eventId: string = created.json().id;
   const onHome = async () => (await api(fan.token, 'GET', '/home')).json().events.find((e: Ev) => e.id === eventId);
-  expect(await onHome()).toMatchObject({ cadence: 'daily', time: hhmm, host: { id: host.id } });
+  expect(await onHome()).toMatchObject({ cadence: 'daily', time: hhmm, host: { id: host.id }, live: true, roomId });
   expect((await api(fan.token, 'PUT', `/events/${eventId}/rsvp`)).statusCode).toBe(200);
 
   await startDueEvents();
-  const { roomId } = (await C.events.findOne({ _id: eventId }))!;
+  expect(await C.rooms.countDocuments({ eventId })).toBe(1);
   const r = await C.rooms.findOne({ _id: roomId });
   expect(r).toMatchObject({ listeners: 0 });
   expect(r!.emptySince).not.toBeNull();

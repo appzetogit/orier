@@ -65,6 +65,23 @@ export async function removeEvents(filter: Filter<Document & { _id: string }>) {
   return rows;
 }
 
+const LATE = 5 * 60_000; // up to 5 min late still starts
+/** True for the one caller that gets to start this occurrence. */
+const claim = async (id: string, t: number) => (await redis.set(`evstart:${id}:${t}`, '1', 'EX', 7200, 'NX')) === 'OK';
+
+/** Opens the event's room and tells everyone; returns the room id. */
+async function openEvent(e: Document & { _id: string }, hostName: string) {
+  const room = await createRoom({ id: e.hostId, fullName: hostName }, { title: e.title, description: e.description, interest: null, eventId: e._id });
+  await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id } });
+  // Every member, the host included (their room is open and waiting). Not awaited: the caller shouldn't wait for it
+  notifyAll(
+    'event',
+    { entityId: room.id, data: { title: e.title, eventId: e._id }, push: { title: `${e.title} is live`, body: 'Just started, tap to join' } },
+    await blockedWith(e.hostId),
+  ).catch(err => console.error('[event]', err));
+  return room.id;
+}
+
 /** Job: open the room for every event whose start time just arrived (once per occurrence, even across nodes). */
 export async function startDueEvents(now = Date.now()) {
   const due = await C.events.find({ active: true, roomId: null, hostId: { $ne: null } }).toArray();
@@ -75,17 +92,8 @@ export async function startDueEvents(now = Date.now()) {
   for (const e of due) {
     const name = hostName.get(e.hostId);
     if (!name) continue;
-    const t = nextOccurrence(e as unknown as Schedule, now - 5 * 60_000); // up to 5 min late still starts
-    if (t === null || t > now) continue;
-    if ((await redis.set(`evstart:${e._id}:${t}`, '1', 'EX', 7200, 'NX')) !== 'OK') continue;
-    const room = await createRoom({ id: e.hostId, fullName: name }, { title: e.title, description: e.description, interest: null, eventId: e._id });
-    await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id } });
-    // Every member, the host included (their room is open and waiting). Not awaited: the next due event shouldn't wait for it
-    notifyAll(
-      'event',
-      { entityId: room.id, data: { title: e.title, eventId: e._id }, push: { title: `${e.title} is live`, body: 'Just started, tap to join' } },
-      await blockedWith(e.hostId),
-    ).catch(err => console.error('[event]', err));
+    const t = nextOccurrence(e as unknown as Schedule, now - LATE);
+    if (t !== null && t <= now && (await claim(e._id, t))) await openEvent(e, name);
   }
 }
 
@@ -106,7 +114,8 @@ export default async function events(fastify: FastifyInstance) {
 
   app.get('/events', req => upcomingEvents(req.user.id));
 
-  // Super users schedule their own events; startDueEvents opens the room at each start time
+  // Super users schedule their own events. A daily one goes live right away; after that (and for weekly ones from the
+  // start) startDueEvents opens the room at each start time
   app.post('/events', { schema: { body: NewEvent } }, async req => {
     const { title, description, cadence, time } = req.body;
     const weekday = cadence === 'weekly' ? req.body.weekday : null;
@@ -116,12 +125,16 @@ export default async function events(fastify: FastifyInstance) {
     if (await C.events.countDocuments({ hostId: req.user.id, title, cadence, time, weekday }, { limit: 1 }))
       throw conflict('You already have this event, check Home');
     await limit(`event:${req.user.id}`, 10, 86400, 'You can create 10 events a day');
-    const _id = uuid7();
-    await C.events.insertOne({
-      _id, ...req.body, weekday, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0, createdAt: new Date(),
-    });
+    const event = {
+      _id: uuid7(), ...req.body, weekday, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0, createdAt: new Date(),
+    };
+    // Created right at its start time: this is that occurrence, the job must not open it again
+    const t = nextOccurrence(event, Date.now() - LATE);
+    if (cadence === 'daily' && t !== null && t <= Date.now()) await claim(event._id, t);
+    await C.events.insertOne(event);
+    const roomId = cadence === 'daily' ? await openEvent(event, req.user.fullName) : null;
     contentChanged('home');
-    return { id: _id };
+    return { id: event._id, roomId };
   });
 
   // Hosts cancel their own events (also after losing the super user role)

@@ -43,6 +43,19 @@ describe('OTP sign-in', () => {
     expect((await C.users.findOne({ _id: id }))?.status).toBe('deleted');
   });
 
+  test('the SMS carries an app hash only for our own builds', async () => {
+    const sent = async (appHash?: string) => {
+      const phone = newPhone();
+      const res = await api(null, 'POST', '/auth/otp/send', { phone, appHash });
+      return { status: res.statusCode, ...smsOutbox.findLast(s => s.phone === phone) };
+    };
+    const ours = await sent('OurAppHash+');
+    expect(ours.text).toBe(`${ours.otp} OurAppHash+ `);
+    const other = await sent('OtherApp/12'); // another app must not get our codes handed to it
+    expect(other.text).toBe(other.otp);
+    expect((await sent('not a hash')).status).toBe(400);
+  });
+
   test('bad phone format', async () => {
     const res = await api(null, 'POST', '/auth/otp/send', { phone: '98765' });
     expect(res.statusCode).toBe(400);

@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { apiClient } from './apiClient';
 
 // Shapes returned by the Orier API (backend/src/modules). Dates are ISO strings.
@@ -256,7 +256,8 @@ const del = send('delete');
 
 export const api = {
   // auth + me
-  sendOtp: (phone: string) => post('/auth/otp/send', { phone }),
+  /** Android sends this build's hash: the SMS then carries it and fills the code in by itself (SmsOtpModule). */
+  sendOtp: (phone: string) => post('/auth/otp/send', { phone, appHash: NativeModules.SmsOtp?.getConstants().appHash }),
   verifyOtp: (phone: string, code: string) =>
     post<{ accessToken: string; refreshToken: string; isNew: boolean; user: Me }>('/auth/otp/verify', {
       phone,
@@ -306,8 +307,8 @@ export const api = {
 
   // events
   rsvp: (id: string, on: boolean) => (on ? put : del)<{ rsvpd: boolean }>(`/events/${id}/rsvp`),
-  /** Super users only. `time` is HH:mm India time; weekly events need `weekday` (0 = Sunday). */
-  createEvent: (body: NewEvent) => post<{ id: string }>('/events', body),
+  /** Super users only. A daily event is live at once: `roomId` is its open room. `time` is HH:mm India time; weekly events need `weekday` (0 = Sunday). */
+  createEvent: (body: NewEvent) => post<{ id: string; roomId: string | null }>('/events', body),
   deleteEvent: (id: string) => del(`/events/${id}`),
 
   // rooms

@@ -37,8 +37,8 @@ const COPY = {
   },
   daily: {
     heading: 'Daily Event',
-    sub: 'Happens every day at the same time. Your room opens by itself and everyone on Orier gets a notification.',
-    cta: 'Create daily event',
+    sub: 'Goes live as soon as you create it, then opens by itself every day at the time you set. Everyone on Orier gets a notification.',
+    cta: 'Create and go live',
   },
   weekly: {
     heading: 'Weekly Event',
@@ -57,7 +57,8 @@ interface Props {
   onClose: () => void;
   /** The room is live on the server and the host has already joined it. */
   onCreate: (room: JoinedRoom) => void;
-  onEventCreated?: () => void;
+  /** `roomId`: a daily event is live already. */
+  onEventCreated?: (roomId: string | null) => void;
 }
 
 export const HostRoomSheet: React.FC<Props> = ({
@@ -140,7 +141,7 @@ export const HostRoomSheet: React.FC<Props> = ({
         onCreate(room);
         return;
       }
-      await api.createEvent({
+      const { roomId } = await api.createEvent({
         title: title.trim(),
         description: description.trim(),
         imageUrl: cover,
@@ -150,7 +151,7 @@ export const HostRoomSheet: React.FC<Props> = ({
       });
       close();
       queryClient.invalidateQueries({ queryKey: ['home'] });
-      onEventCreated?.();
+      onEventCreated?.(roomId);
       Platform.OS === 'android'
         ? ToastAndroid.show(`${COPY[kind].heading} created`, ToastAndroid.SHORT)
         : infoDialog({ title: `${COPY[kind].heading} created` });

@@ -22,6 +22,8 @@ const env = z
     OTP_SECRET: z.string().min(32).default('dev-only-otp-secret-change-me-in-production'),
     /** SMS Hub India send URL with {phone} and {otp} placeholders. Empty = every OTP is 123456 (pre-launch only). */
     SMS_URL: optional,
+    /** Android app hashes (one per signing key) allowed into the OTP SMS, comma separated; see lib/sms.ts. */
+    SMS_APP_HASHES: z.string().default('').transform(s => s.split(',')),
     /** "+91XXXXXXXXXX:123456": that number always signs in with that code and gets no SMS (store review / demo). */
     FIXED_OTP: z.string().regex(/^\+91[6-9]\d{9}:\d{6}$/).optional().or(z.literal('').transform(() => undefined)),
     LIVEKIT_URL: optional,

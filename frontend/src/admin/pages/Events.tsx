@@ -47,7 +47,7 @@ export default function Events() {
     <>
       <PageHeader
         title="Networking events"
-        subtitle="Super users schedule these in the app (Users → a member → Make super user). At each start time the host’s room opens by itself and everyone who tapped Remind me gets a push."
+        subtitle="Super users schedule these in the app (Users → a member → Make super user). A daily event goes live as soon as it’s created. At each start time the host’s room opens by itself and everyone who tapped Remind me gets a push."
       />
 
       <SimpleGrid cols={{ base: 2, md: 4 }} mb="md">
