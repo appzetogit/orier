@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { zustandStorage } from '../../shared/services/storage';
 import type { Experience, Me, OnboardingStep } from '../../shared/services/api';
+import { countryOf } from './phone';
 
 export type { Experience };
 export type Gender = 'Male' | 'Female' | '';
@@ -74,9 +75,10 @@ export const useAuthStore = create<AuthState>()(
       ...emptyAccount,
       update: patch => set(patch),
       setMe: me =>
-        set(s => ({
+        set({
           id: me.id,
-          phoneNumber: me.phone.startsWith(s.countryCode) ? me.phone.slice(s.countryCode.length) : me.phone.replace(/^\+/, ''),
+          countryCode: countryOf(me.phone).dial,
+          phoneNumber: me.phone.slice(countryOf(me.phone).dial.length),
           fullName: me.fullName,
           gender: me.gender ?? '',
           dob: isoToDob(me.dob),
@@ -98,7 +100,7 @@ export const useAuthStore = create<AuthState>()(
           thumbsCount: me.thumbsCount,
           onboardingStep: me.onboardingStep,
           isOnboarded: me.onboardingStep === 'done',
-        })),
+        }),
       reset: () => set({ ...emptyProfile, ...emptyAccount }),
     }),
     { name: 'orier-auth-storage', storage: createJSONStorage(() => zustandStorage) },

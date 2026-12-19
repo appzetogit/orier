@@ -1,6 +1,7 @@
 package com.clubhouse
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -10,6 +11,8 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Reopened from recents: Android hands over the old intent again, and a room link tapped hours ago would rejoin its room
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) intent.data = null
     super.onCreate(null)
   }
 

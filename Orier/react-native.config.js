@@ -4,6 +4,7 @@ const androidOnly = { platforms: { ios: null } };
 module.exports = {
   dependencies: {
     '@react-native-firebase/app': androidOnly,
+    '@react-native-firebase/auth': androidOnly,
     '@react-native-firebase/messaging': androidOnly,
   },
 };

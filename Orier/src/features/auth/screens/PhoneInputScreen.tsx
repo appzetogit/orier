@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import Icon from 'react-native-vector-icons/Ionicons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@navigation/types';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../authStore';
-import { isValidPhone, toDigits } from '../phone';
-import { api } from '@services/api';
+import { COUNTRIES, countryOf, formatPhone, toDigits } from '../phone';
+import { isIndian, sendOtp } from '../otp';
 import { showError } from '@components/DialogHost';
+import { OptionSheet } from '@components/OptionSheet';
 import {
   AuthScreen,
   NextButton,
@@ -22,30 +24,31 @@ export const PhoneInputScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(getStyles);
   const colors = useThemeColors();
   const phone = useAuthStore(s => s.phoneNumber);
-  const countryCode = useAuthStore(s => s.countryCode);
   const update = useAuthStore(s => s.update);
+  const [country, setCountry] = useState(() => countryOf(useAuthStore.getState().countryCode));
+  const [picking, setPicking] = useState(false);
   const [focused, setFocused] = useState(false);
   const [sending, setSending] = useState(false);
   const keyboardOpen = useKeyboardOpen();
 
-  // Shown as "61234 45670", stored as digits only
-  const formatted =
-    phone.length > 5 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone;
-
   return (
     <AuthScreen title="What's your number?">
       <View style={[styles.field, focused && styles.fieldFocused]}>
-        <View style={styles.flagBox}>
-          <Text style={styles.flag}>🇮🇳</Text>
-        </View>
-        <View style={styles.divider} />
-        <Text style={styles.code}>{countryCode}</Text>
+        <Pressable
+          style={styles.country}
+          onPress={() => setPicking(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Country: ${country.name} ${country.dial}. Change`}
+        >
+          <Text style={styles.flag}>{country.flag}</Text>
+          <Icon name="chevron-down" size={14} color={colors.textMuted} style={styles.chevron} />
+          <View style={styles.divider} />
+          <Text style={styles.code}>{country.dial}</Text>
+        </Pressable>
         <TextInput
           style={styles.input}
-          value={formatted}
-          onChangeText={t =>
-            update({ phoneNumber: toDigits(t) })
-          }
+          value={formatPhone(phone, country)}
+          onChangeText={t => update({ phoneNumber: toDigits(t, country) })}
           placeholder="Enter your number"
           placeholderTextColor={colors.textMuted}
           keyboardType="number-pad"
@@ -74,17 +77,19 @@ export const PhoneInputScreen: React.FC<Props> = ({ navigation }) => {
           Privacy Policy
         </Text>
         .
+        {!isIndian(country.dial) &&
+          ' Google sends your code by SMS, and keeps your number to prevent spam and abuse. Carrier rates may apply.'}
       </Text>
 
       {!keyboardOpen && <Spacer />}
       <NextButton
         style={keyboardOpen && styles.nextInline}
-        disabled={!isValidPhone(phone) || sending}
+        disabled={!country.valid.test(phone) || sending}
         isLoading={sending}
         onPress={async () => {
           setSending(true);
           try {
-            await api.sendOtp(countryCode + phone);
+            await sendOtp(country.dial + phone);
             navigation.navigate('OtpVerify');
           } catch (e) {
             showError(e, 'Couldn’t send the code');
@@ -92,6 +97,21 @@ export const PhoneInputScreen: React.FC<Props> = ({ navigation }) => {
             setSending(false);
           }
         }}
+      />
+
+      <OptionSheet
+        visible={picking}
+        title="Choose your country"
+        options={COUNTRIES.map(c => ({
+          emoji: c.flag,
+          label: c.name,
+          hint: c.dial,
+          onPress: () => {
+            setCountry(c);
+            update({ countryCode: c.dial, phoneNumber: '' });
+          },
+        }))}
+        onClose={() => setPicking(false)}
       />
     </AuthScreen>
   );
@@ -111,8 +131,9 @@ const getStyles = (colors: typeof lightColors) =>
       paddingLeft: 12,
     },
     fieldFocused: { borderColor: colors.primary },
-    flagBox: { alignItems: 'center', justifyContent: 'center' },
+    country: { height: '100%', flexDirection: 'row', alignItems: 'center' },
     flag: { fontSize: 24 },
+    chevron: { marginLeft: 4 },
     divider: {
       width: 1,
       height: 22,

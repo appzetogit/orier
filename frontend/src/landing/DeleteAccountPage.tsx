@@ -1,13 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Container, PinInput, TextInput } from '@mantine/core';
+import { Button, Container, NativeSelect, PinInput, TextInput } from '@mantine/core';
 import { request } from '../shared/api';
 import { Logo } from '../shared/Logo';
 import './landing.css';
 
+/** Same countries as the app's sign-in (Orier/src/features/auth/phone.ts). */
+const COUNTRIES = [
+  { name: 'India', dial: '+91', length: 10 },
+  { name: 'United States', dial: '+1', length: 10 },
+  { name: 'Canada', dial: '+1', length: 10 },
+  { name: 'Australia', dial: '+61', length: 9 },
+];
+// Loaded only when someone outside India asks for a code
+const firebaseOtp = () => import('./firebaseOtp');
+
 /** orier.app/delete-account: the account-deletion link Google Play asks for. Same deletion as Settings > Delete account in the app. */
 export default function DeleteAccountPage() {
-  const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState(COUNTRIES[0]!);
+  const [digits, setDigits] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'phone' | 'code' | 'done'>('phone');
   const [busy, setBusy] = useState(false);
@@ -25,13 +36,19 @@ export default function DeleteAccountPage() {
       setBusy(false);
     }
   };
+  const india = country.dial === '+91';
+  const local = digits.replace(/^0/, ''); // Australians write 0412 345 678
+  const phone = country.dial + local;
   const sendCode = run(async () => {
-    await request('/auth/otp/send', { body: { phone: `+91${phone}` } });
+    if (india) await request('/auth/otp/send', { body: { phone } });
+    else await (await firebaseOtp()).sendCode(phone, 'captcha');
     setStep('code');
   });
   const remove = run(async () => {
     if (!confirm('Delete your Orier account for good? This can’t be undone.')) return;
-    await request('/auth/delete-account', { body: { phone: `+91${phone}`, code } });
+    const del = (body: object) => request<void>('/auth/delete-account', { body });
+    if (india) await del({ phone, code });
+    else await (await firebaseOtp()).withToken(code, idToken => del({ idToken }));
     setStep('done');
   });
 
@@ -55,24 +72,33 @@ export default function DeleteAccountPage() {
             <p style={{ margin: 0 }}><b>Your account has been deleted.</b> You have been signed out on every device.</p>
           ) : step === 'phone' ? (
             <>
+              <NativeSelect
+                label="Country"
+                mb="sm"
+                data={COUNTRIES.map(c => c.name)}
+                value={country.name}
+                onChange={e => setCountry(COUNTRIES.find(c => c.name === e.currentTarget.value)!)}
+              />
               <TextInput
                 label="Mobile number you signed up with"
-                leftSection="+91"
+                leftSection={country.dial}
                 inputMode="numeric"
-                maxLength={10}
-                value={phone}
-                onChange={e => setPhone(e.currentTarget.value.replace(/\D/g, ''))}
+                maxLength={country.length + 1}
+                value={digits}
+                onChange={e => setDigits(e.currentTarget.value.replace(/\D/g, ''))}
               />
-              <Button mt="md" loading={busy} disabled={phone.length !== 10} onClick={sendCode}>Send code</Button>
+              <Button mt="md" loading={busy} disabled={local.length !== country.length} onClick={sendCode}>Send code</Button>
+              {!india && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Google sends your code by SMS, and keeps your number to prevent spam and abuse. Carrier rates may apply.</p>}
             </>
           ) : (
             <>
-              <p style={{ marginTop: 0 }}>Enter the 6-digit code we sent to +91 {phone}.</p>
+              <p style={{ marginTop: 0 }}>Enter the 6-digit code we sent to {country.dial} {local}.</p>
               <PinInput length={6} type="number" oneTimeCode value={code} onChange={setCode} />
               <Button mt="md" color="red" loading={busy} disabled={code.length !== 6} onClick={remove}>Delete my account</Button>
               <Button mt="md" ml="sm" variant="subtle" onClick={() => { setStep('phone'); setCode(''); }}>Change number</Button>
             </>
           )}
+          <div id="captcha" />
           {error && <p style={{ color: '#dc2626', marginBottom: 0 }}>{error}</p>}
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import {
   createBottomTabNavigator,
@@ -16,6 +16,7 @@ import { RoomDetailsScreen } from '../features/rooms/RoomDetailsScreen';
 import { ParticipantsScreen } from '../features/rooms/ParticipantsScreen';
 import { TopicRoomsScreen } from '../features/rooms/TopicRoomsScreen';
 import { canJoin } from '../features/rooms/roomSession';
+import { roomLinksReady } from './roomLinks';
 import { RoomBar } from '../features/rooms/RoomBar';
 import { useUnreadChats } from '../features/chat/useUnreadChats';
 import { useNavigation } from '@react-navigation/native';
@@ -205,6 +206,7 @@ export const MainTabs: React.FC = () => {
   const { bottom } = useSafeAreaInsets();
   const tabBarHidden = useUiStore(st => st.tabBarHidden);
   const unreadChats = useUnreadChats();
+  useEffect(roomLinksReady, []);
 
   return (
     <View style={styles.flex}>

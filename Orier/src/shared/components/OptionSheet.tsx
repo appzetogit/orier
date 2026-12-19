@@ -6,7 +6,8 @@ import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 
 export interface SheetOption {
-  icon: string; // Ionicons name
+  icon?: string; // Ionicons name
+  emoji?: string; // in place of the icon
   label: string;
   hint: string;
   onPress: () => void;
@@ -19,7 +20,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Bottom sheet with a short list of choices (camera or gallery, what to host). */
+/** Bottom sheet with a short list of choices (camera or gallery, what to host, which country). */
 export const OptionSheet: React.FC<Props> = ({
   visible,
   title,
@@ -69,7 +70,11 @@ export const OptionSheet: React.FC<Props> = ({
             accessibilityLabel={o.label}
           >
             <View style={styles.iconWrap}>
-              <Icon name={o.icon} size={22} color={colors.primary} />
+              {o.emoji ? (
+                <Text style={styles.emoji}>{o.emoji}</Text>
+              ) : (
+                <Icon name={o.icon ?? ''} size={22} color={colors.primary} />
+              )}
             </View>
             <View style={styles.optionText}>
               <Text style={styles.label}>{o.label}</Text>
@@ -140,6 +145,7 @@ const getStyles = (colors: typeof lightColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    emoji: { fontSize: 22 },
     optionText: { flex: 1, marginLeft: 12 },
     label: { fontSize: 15, fontWeight: '600', color: colors.text },
     hint: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },

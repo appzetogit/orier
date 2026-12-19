@@ -20,3 +20,13 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// firebase-auth is built with Kotlin 2.4, which our compiler (2.1) refuses to read. Only this module's Java uses it, not
+// its Kotlin, so skipping the check is safe. Remove once kotlinVersion is 2.3 or newer
+subprojects {
+    if (name == "react-native-firebase_auth") {
+        tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+            compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
+    }
+}

@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { createSign, generateKeyPairSync, randomInt } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { api, login, member, newPhone } from './helpers.ts';
 import { smsOutbox } from '../src/lib/sms.ts';
 import { C, uuid7 } from '../src/lib/db.ts';
@@ -60,6 +61,69 @@ describe('OTP sign-in', () => {
     const res = await api(null, 'POST', '/auth/otp/send', { phone: '98765' });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.code).toBe('invalid_input');
+  });
+});
+
+describe('Firebase sign-in (US, Canada, Australia)', () => {
+  const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const google = pair();
+  beforeAll(() => void vi.stubGlobal('fetch', async () => Response.json({ k1: google.publicKey }, { headers: { 'cache-control': 'max-age=3600' } })));
+  afterAll(() => void vi.unstubAllGlobals());
+
+  const token = (phone: string, claims: object = {}, key = google.privateKey, kid = 'k1') => {
+    const now = Math.floor(Date.now() / 1000);
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const body = `${b64({ alg: 'RS256', kid })}.${b64({
+      aud: 'orier-8fd47', iss: 'https://securetoken.google.com/orier-8fd47', auth_time: now, iat: now, exp: now + 3600,
+      phone_number: phone, firebase: { sign_in_provider: 'phone' }, ...claims,
+    })}`;
+    return `${body}.${createSign('RSA-SHA256').update(body).sign(key, 'base64url')}`;
+  };
+  const us = () => `+1415${randomInt(2e6, 1e7)}`;
+  const signIn = (idToken: string) => api(null, 'POST', '/auth/otp/verify', { idToken, platform: 'android' });
+
+  test('signs up, signs back in to the same account, deletes it from the web', async () => {
+    for (const phone of [us(), `+614${randomInt(1e7, 1e8)}`]) {
+      const first = await signIn(token(phone));
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toMatchObject({ isNew: true, user: { phone, onboardingStep: 'personal' } });
+      const again = (await signIn(token(phone))).json();
+      expect(again).toMatchObject({ isNew: false, user: { id: first.json().user.id } });
+      expect((await api(null, 'POST', '/auth/delete-account', { idToken: token(phone) })).statusCode).toBe(204);
+      expect((await C.users.findOne({ _id: again.user.id }))?.status).toBe('deleted');
+    }
+  });
+
+  test('a banned number stays out', async () => {
+    const phone = us();
+    const { user } = (await signIn(token(phone))).json();
+    await C.users.updateOne({ _id: user.id }, { $set: { status: 'banned' } });
+    expect((await signIn(token(phone))).json().error.code).toBe('banned');
+  });
+
+  test('refuses tokens Google did not sign for this app just now', async () => {
+    const now = Date.now() / 1000;
+    const phone = us();
+    const [head, , sig] = token(phone).split('.');
+    const bad = {
+      'other signer': token(phone, {}, pair().privateKey),
+      'unknown key': token(phone, {}, google.privateKey, 'k2'),
+      'prototype key': token(phone, {}, google.privateKey, 'constructor'),
+      'changed number': [head, token(us()).split('.')[1], sig].join('.'),
+      'other project': token(phone, { aud: 'someone-else', iss: 'https://securetoken.google.com/someone-else' }),
+      'not by phone': token(phone, { firebase: { sign_in_provider: 'password' } }),
+      expired: token(phone, { exp: now - 1 }),
+      'old sign-in': token(phone, { auth_time: now - 3600 }),
+      garbage: 'a.b.c',
+      empty: '',
+    };
+    for (const [why, t] of Object.entries(bad)) expect((await signIn(t)).json().error?.code, why).toBe('invalid_code');
+    expect(await C.users.findOne({ phone })).toBeNull();
+  });
+
+  test('other countries, and Indian numbers (those use our own SMS), are refused', async () => {
+    for (const phone of ['+447700900123', '+919876543210', '+61298765432', '+1415555'])
+      expect((await signIn(token(phone))).json().error.code, phone).toBe('country_unavailable');
   });
 });
 

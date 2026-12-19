@@ -26,6 +26,8 @@ const env = z
     SMS_APP_HASHES: z.string().default('').transform(s => s.split(',')),
     /** "+91XXXXXXXXXX:123456": that number always signs in with that code and gets no SMS (store review / demo). */
     FIXED_OTP: z.string().regex(/^\+91[6-9]\d{9}:\d{6}$/).optional().or(z.literal('').transform(() => undefined)),
+    /** Public project id: sign-ins from outside India bring an ID token made for it (lib/firebase.ts). */
+    FIREBASE_PROJECT_ID: z.string().default('orier-8fd47'),
     LIVEKIT_URL: optional,
     LIVEKIT_API_KEY: optional,
     LIVEKIT_API_SECRET: optional,

@@ -7,13 +7,14 @@ import { redis } from '../../lib/redis.ts';
 import { AppError, badRequest, forbidden, notFound, tooMany } from '../../lib/errors.ts';
 import { limit, today, typed } from '../../lib/util.ts';
 import { sendOtp } from '../../lib/sms.ts';
+import { phoneFromFirebase } from '../../lib/firebase.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { createSession, refreshSession, requireUser, revokeSession } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
 import { meById } from '../me/routes.ts';
 import { deleteAccount, newUser } from '../users/service.ts';
 
-// ponytail: India-only (the SMS provider is Indian); widen with the app's country picker
+// Our own SMS reach India only; the other countries get theirs from Firebase and bring its ID token
 const Phone = z.string().regex(/^\+91[6-9]\d{9}$/, 'Enter a valid Indian mobile number');
 const OTP_TTL = 300;
 const hmac = (phone: string, code: string) => createHmac('sha256', config.OTP_SECRET).update(`${phone}:${code}`).digest();
@@ -29,6 +30,25 @@ async function checkCode(phone: string, code: string) {
     throw badRequest(stored ? 'That code is wrong' : 'Code expired, ask for a new one', 'invalid_code');
   }
   await redis.del(`otp:${phone}`, `otp:t:${phone}`);
+}
+
+// US and Canada (+1), Australian mobiles. Which countries get an SMS at all is Firebase's "SMS region policy"
+const ABROAD = /^\+(1[2-9]\d{2}[2-9]\d{6}|614\d{8})$/;
+const platform = z.enum(['android', 'ios']).optional();
+/** Proof that the caller holds a number: our SMS code (India) or a Firebase ID token (abroad). */
+const Proof = z.union([
+  z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/), platform }),
+  z.object({ idToken: z.string().max(4096), platform }),
+]);
+async function provenPhone(proof: z.infer<typeof Proof>) {
+  if ('code' in proof) {
+    await checkCode(proof.phone, proof.code);
+    return proof.phone;
+  }
+  const phone = await phoneFromFirebase(proof.idToken);
+  if (!ABROAD.test(phone)) throw badRequest('Orier is not available in this country yet', 'country_unavailable');
+  await redis.pfadd(`hll:${today()}:phones`, phone);
+  return phone;
 }
 
 export default async function auth(fastify: FastifyInstance) {
@@ -54,10 +74,10 @@ export default async function auth(fastify: FastifyInstance) {
 
   app.post(
     '/auth/otp/verify',
-    { schema: { body: z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/), platform: z.enum(['android', 'ios']).optional() }) } },
+    { schema: { body: Proof } },
     async req => {
-      const { phone, code, platform } = req.body;
-      await checkCode(phone, code);
+      const { platform } = req.body;
+      const phone = await provenPhone(req.body);
 
       const fields = { projection: { status: 1, suspendedUntil: 1 } };
       let user = await C.users.findOne({ phone }, fields);
@@ -80,9 +100,8 @@ export default async function auth(fastify: FastifyInstance) {
   );
 
   // Web account deletion (orier.app/delete-account, the link Play asks for): same as Settings > Delete account, without the app
-  app.post('/auth/delete-account', { schema: { body: z.object({ phone: Phone, code: z.string().regex(/^\d{6}$/) }) } }, async (req, reply) => {
-    const { phone, code } = req.body;
-    await checkCode(phone, code);
+  app.post('/auth/delete-account', { schema: { body: Proof } }, async (req, reply) => {
+    const phone = await provenPhone(req.body);
     const user = await C.users.findOne({ phone }, { projection: { status: 1 } });
     if (!user) throw notFound('There is no Orier account with this number');
     if (user.status === 'banned') throw new AppError(403, 'banned', 'This account has been banned. Write to support to have it deleted');

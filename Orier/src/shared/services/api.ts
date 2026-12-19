@@ -254,16 +254,19 @@ const put = send('put');
 const patch = send('patch');
 const del = send('delete');
 
+const verify = (proof: { phone: string; code: string } | { idToken: string }) =>
+  post<{ accessToken: string; refreshToken: string; isNew: boolean; user: Me }>('/auth/otp/verify', {
+    ...proof,
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+  });
+
 export const api = {
   // auth + me
   /** Android sends this build's hash: the SMS then carries it and fills the code in by itself (SmsOtpModule). */
   sendOtp: (phone: string) => post('/auth/otp/send', { phone, appHash: NativeModules.SmsOtp?.getConstants().appHash }),
-  verifyOtp: (phone: string, code: string) =>
-    post<{ accessToken: string; refreshToken: string; isNew: boolean; user: Me }>('/auth/otp/verify', {
-      phone,
-      code,
-      platform: Platform.OS === 'ios' ? 'ios' : 'android',
-    }),
+  verifyOtp: (phone: string, code: string) => verify({ phone, code }),
+  /** A number Firebase checked (outside India). */
+  verifyFirebase: (idToken: string) => verify({ idToken }),
   logout: () => post('/auth/logout'),
   me: () => get<Me>('/me'),
   updateMe: (body: MePatch) => patch<Me>('/me', body),

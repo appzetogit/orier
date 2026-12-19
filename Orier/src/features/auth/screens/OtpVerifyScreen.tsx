@@ -6,7 +6,8 @@ import { lightColors } from '@theme/colors';
 import { useStyles } from '@theme/useStyles';
 import { useAuthStore } from '../authStore';
 import { routeFor, signIn } from '../session';
-import { api } from '@services/api';
+import { countryOf, formatPhone } from '../phone';
+import { isIndian, onAutoVerified, sendOtp, verifyOtp } from '../otp';
 import { showError } from '@components/DialogHost';
 import {
   AuthScreen,
@@ -30,10 +31,12 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
   const [focused, setFocused] = useState(false);
   const [seconds, setSeconds] = useState(RESEND_SECONDS);
   const [busy, setBusy] = useState(false);
+  const verifying = useRef(false); // Firebase's auto sign-in and a tap on Next can land together
   const keyboardOpen = useKeyboardOpen();
 
-  // Android: the OTP SMS fills the boxes by itself (SmsOtpModule), then verifies
+  // Android: our own OTP SMS fills the boxes by itself (SmsOtpModule), then verifies. Firebase reads its own
   const listenForSms = () =>
+    isIndian(countryCode) &&
     NativeModules.SmsOtp?.listen().then((msg: string | null) => {
       const otp = msg?.match(/\b\d{6}\b/)?.[0];
       if (otp) {
@@ -43,6 +46,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
     });
 
   useEffect(() => {
+    if (!isIndian(countryCode)) return onAutoVerified(verify);
     listenForSms();
     return () => NativeModules.SmsOtp?.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,16 +68,18 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
     setCode('');
     setSeconds(RESEND_SECONDS);
     listenForSms();
-    api.sendOtp(countryCode + phone).catch(e => {
+    sendOtp(countryCode + phone).catch(e => {
       setSeconds(0);
       showError(e, 'Couldn’t send the code');
     });
   };
 
   const verify = async (otp = code) => {
+    if (verifying.current) return;
+    verifying.current = true;
     setBusy(true);
     try {
-      const res = await api.verifyOtp(countryCode + phone, otp);
+      const res = await verifyOtp(countryCode + phone, otp);
       await signIn(res);
       // Returning users go straight back to where they left off
       navigation.reset({ index: 0, routes: [{ name: routeFor(res.user.onboardingStep) }] });
@@ -81,6 +87,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
       setCode('');
       showError(e, 'Couldn’t verify the code');
     } finally {
+      verifying.current = false;
       setBusy(false);
     }
   };
@@ -92,7 +99,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
         <>
           We have sent a verification code to phone number{'\n'}
           <Text style={styles.strong}>
-            {countryCode} {phone.slice(0, 5)} {phone.slice(5)}
+            {countryCode} {formatPhone(phone, countryOf(countryCode))}
           </Text>
         </>
       }

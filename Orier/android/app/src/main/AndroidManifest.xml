@@ -45,6 +45,13 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
+        <!-- Shared room links open here with no "Open with" question: orier.app/.well-known/assetlinks.json names this app -->
+        <intent-filter android:autoVerify="true">
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="orier.app" android:pathPrefix="/room/" />
+        </intent-filter>
       </activity>
       <service
         android:name=".RoomAudioService"

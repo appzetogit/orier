@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { darkColors, lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../../features/auth/authStore';
+import { countryOf, formatPhone } from '../../features/auth/phone';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { confirmDialog } from './DialogHost';
 import { signOut as endSession } from '../../features/auth/session';
@@ -213,7 +214,7 @@ const ProfileMenu: React.FC<{
             </View>
             {/* No email in the profile yet, so show the verified phone */}
             <Text style={styles.userSub} numberOfLines={1}>
-              {countryCode} {phoneNumber}
+              {countryCode} {formatPhone(phoneNumber, countryOf(countryCode))}
             </Text>
           </View>
           <View style={styles.menuAvatarRing}>
