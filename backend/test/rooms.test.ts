@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { admin, api, member } from './helpers.ts';
 import { C } from '../src/lib/db.ts';
 import { pushOutbox } from '../src/lib/push.ts';
-import { startDueEvents } from '../src/modules/events/routes.ts';
+import { nextOccurrence, startDueEvents } from '../src/modules/events/routes.ts';
 
 const ROOM = { title: 'Scaling a D2C brand in Tier 2', description: 'War stories from founders who did it on a budget', interest: 'startup' };
 
@@ -211,12 +211,27 @@ test('super user events: admin grants the role, the member schedules one, its ro
   const row = (await owner.call('GET', '/admin/events')).json().find((e: Ev) => e.id === eventId);
   expect(row).toMatchObject({ cadence: 'daily', host: { id: host.id }, hostCanRun: true, rsvps: 1, sessions: 1, totalJoins: 2 });
 
+  // Over for today: off Home, not opened again today, back tomorrow at its time
+  expect((await api(host.token, 'POST', `/rooms/${roomId}/end`)).statusCode).toBe(204);
+  expect(await onHome()).toBeUndefined();
+  await startDueEvents();
+  const ended = (await C.events.findOne({ _id: eventId }))!;
+  expect(ended.roomId).toBeNull();
+  const start = Date.parse(`${ended.heldOn}T${hhmm}:00+05:30`);
+  expect(nextOccurrence(ended as never, start)).toBe(start + 864e5);
+  await C.events.updateOne({ _id: eventId }, { $set: { heldOn: '2026-01-01' } }); // the next day
+  expect(await onHome()).toMatchObject({ live: false });
+
   // Losing the role takes the event off Home; only its host can delete it, and its RSVPs go with it
   await owner.call('POST', '/admin/users/actions', { ids: [host.id], action: 'unsuper' });
   expect(await onHome()).toBeUndefined();
   expect((await api(fan.token, 'DELETE', `/events/${eventId}`)).statusCode).toBe(404);
   expect((await api(host.token, 'DELETE', `/events/${eventId}`)).statusCode).toBe(200);
-  expect(await C.events.countDocuments({ _id: eventId })).toBe(0);
+  expect((await api(host.token, 'DELETE', `/events/${eventId}`)).statusCode).toBe(404);
+  // Deleted by its host: the admin still has it, with its sessions
+  const kept = (await owner.call('GET', '/admin/events')).json().find((e: Ev) => e.id === eventId);
+  expect(kept).toMatchObject({ active: false, deletedAt: expect.any(String), sessions: 1, totalJoins: 2 });
+  expect((await owner.call('PATCH', `/admin/events/${eventId}`, { active: true })).statusCode).toBe(404);
   expect(await C.eventRsvps.countDocuments({ eventId })).toBe(0);
 });
 

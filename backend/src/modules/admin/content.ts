@@ -61,7 +61,7 @@ export default async function adminContent(fastify: FastifyInstance) {
   });
 
   app.patch('/admin/events/:id', { onRequest: staff, schema: { params: IdParam, body: z.object({ active: z.boolean() }) } }, async req => {
-    const e = await C.events.findOneAndUpdate({ _id: req.params.id }, { $set: req.body }, { projection: { title: 1 } });
+    const e = await C.events.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { $set: req.body }, { projection: { title: 1 } });
     if (!e) throw notFound('Event not found');
     contentChanged('home');
     await audit(req, req.body.active ? 'event.show' : 'event.hide', 'event', req.params.id, e.title);

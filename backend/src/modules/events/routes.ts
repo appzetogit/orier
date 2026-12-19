@@ -7,15 +7,16 @@ import { conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
 import { contentChanged } from '../../lib/realtime.ts';
 import { removeUpload, UploadUrl } from '../../lib/storage.ts';
-import { blockedWith, cards, IdParam, limit, typed } from '../../lib/util.ts';
+import { blockedWith, cards, IdParam, limit, today, typed } from '../../lib/util.ts';
 import { assertRoomText, createRoom } from '../rooms/service.ts';
 import { notifyAll } from '../notifications/service.ts';
 
 const IST = 5.5 * 3600_000;
-export type Schedule = { cadence: string; time: string; weekday: number | null; date: string | null };
+export type Schedule = { cadence: string; time: string; weekday: number | null; date: string | null; heldOn?: string | null };
 
-/** First start time (epoch ms) at or after `from`. Event times are India wall-clock. */
+/** First start time (epoch ms) at or after `from`. Event times are India wall-clock. Once a day: `heldOn` is the last day it ran. */
 export function nextOccurrence(e: Schedule, from = Date.now()) {
+  if (e.heldOn) from = Math.max(from, Date.parse(e.heldOn) - IST + 864e5);
   const [h, m] = e.time.split(':').map(Number) as [number, number];
   if (e.cadence === 'once') {
     const [y, mo, d] = e.date!.split('-').map(Number) as [number, number, number];
@@ -42,6 +43,7 @@ export async function upcomingEvents(me: string) {
     C.eventRsvps.distinct('eventId', { userId: me, eventId: { $in: rows.map(e => e._id) } }),
   ]);
   return rows
+    .filter(e => e.roomId || e.heldOn !== today()) // over for today: off Home until tomorrow
     .map(e => ({
       id: e._id, title: e.title, description: e.description, imageUrl: e.imageUrl, cadence: e.cadence, time: e.time, weekday: e.weekday, date: e.date,
       rsvps: e.rsvps, roomId: e.roomId, rsvpd: rsvpd.includes(e._id), host: e.hostId ? host(e.hostId) : null,
@@ -66,13 +68,11 @@ export async function removeEvents(filter: Filter<Document & { _id: string }>) {
 }
 
 const LATE = 5 * 60_000; // up to 5 min late still starts
-/** True for the one caller that gets to start this occurrence. */
-const claim = async (id: string, t: number) => (await redis.set(`evstart:${id}:${t}`, '1', 'EX', 7200, 'NX')) === 'OK';
 
-/** Opens the event's room and tells everyone; returns the room id. */
-async function openEvent(e: Document & { _id: string }, hostName: string) {
+/** Opens the event's room for `day` and tells everyone; returns the room id. */
+async function openEvent(e: Document & { _id: string }, hostName: string, day: string) {
   const room = await createRoom({ id: e.hostId, fullName: hostName }, { title: e.title, description: e.description, interest: null, eventId: e._id });
-  await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id } });
+  await C.events.updateOne({ _id: e._id }, { $set: { roomId: room.id, heldOn: day } });
   // Every member, the host included (their room is open and waiting). Not awaited: the caller shouldn't wait for it
   notifyAll(
     'event',
@@ -93,7 +93,9 @@ export async function startDueEvents(now = Date.now()) {
     const name = hostName.get(e.hostId);
     if (!name) continue;
     const t = nextOccurrence(e as unknown as Schedule, now - LATE);
-    if (t !== null && t <= now && (await claim(e._id, t))) await openEvent(e, name);
+    if (t === null || t > now) continue;
+    if ((await redis.set(`evstart:${e._id}:${t}`, '1', 'EX', 7200, 'NX')) !== 'OK') continue;
+    await openEvent(e, name, today(t));
   }
 }
 
@@ -122,24 +124,28 @@ export default async function events(fastify: FastifyInstance) {
     if (!(await C.users.countDocuments({ _id: req.user.id, superUser: true }, { limit: 1 }))) throw forbidden('Only super users can host events');
     await assertRoomText(title, description);
     // The reply to a create can get lost on a flaky network and the host taps Create again: don't make it twice
-    if (await C.events.countDocuments({ hostId: req.user.id, title, cadence, time, weekday }, { limit: 1 }))
-      throw conflict('You already have this event, check Home');
+    if (await C.events.countDocuments({ hostId: req.user.id, title, cadence, time, weekday, deletedAt: null }, { limit: 1 }))
+      throw conflict('You already have this event. If it is over for today, it opens again at its next start time');
     await limit(`event:${req.user.id}`, 10, 86400, 'You can create 10 events a day');
+    const day = cadence === 'daily' ? today() : null; // this is today's session: the job leaves it alone until tomorrow
     const event = {
-      _id: uuid7(), ...req.body, weekday, date: null, active: true, hostId: req.user.id, roomId: null, rsvps: 0, createdAt: new Date(),
+      _id: uuid7(), ...req.body, weekday, date: null, active: true, hostId: req.user.id, roomId: null, heldOn: day, rsvps: 0, createdAt: new Date(),
     };
-    // Created right at its start time: this is that occurrence, the job must not open it again
-    const t = nextOccurrence(event, Date.now() - LATE);
-    if (cadence === 'daily' && t !== null && t <= Date.now()) await claim(event._id, t);
     await C.events.insertOne(event);
-    const roomId = cadence === 'daily' ? await openEvent(event, req.user.fullName) : null;
+    const roomId = day && (await openEvent(event, req.user.fullName, day));
     contentChanged('home');
     return { id: event._id, roomId };
   });
 
-  // Hosts cancel their own events (also after losing the super user role)
+  // Hosts cancel their own events (also after losing the super user role). Gone from the app; the admin keeps it as history
   app.delete('/events/:id', { schema: { params: IdParam } }, async req => {
-    if (!(await removeEvents({ _id: req.params.id, hostId: req.user.id })).length) throw notFound('Event not found');
+    const r = await C.events.updateOne(
+      { _id: req.params.id, hostId: req.user.id, deletedAt: null },
+      { $set: { active: false, deletedAt: new Date() } },
+    );
+    if (!r.modifiedCount) throw notFound('Event not found');
+    await C.eventRsvps.deleteMany({ eventId: req.params.id });
+    contentChanged('home');
     return { ok: true };
   });
 

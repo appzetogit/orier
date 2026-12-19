@@ -192,6 +192,8 @@ export interface NetworkEvent {
   roomId: string | null;
   hostId: string | null;
   host: Card | null;
+  /** Its host deleted it: off the app for good, kept here as history. */
+  deletedAt?: string | null;
   /** The host is an active super user, so the event shows in the app and its room opens. */
   hostCanRun: boolean;
   nextAt: Time | null;

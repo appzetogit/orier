@@ -106,7 +106,7 @@ export default function Events() {
             render: e => (
               <Stack gap={0}>
                 <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{scheduleLabel(e)}</Text>
-                <Text size="xs" c="dimmed">{e.nextAt ? `Next ${dayjs(e.nextAt).fromNow()}` : 'No upcoming date'}</Text>
+                <Text size="xs" c="dimmed">{e.deletedAt ? `Ended for good ${since(e.deletedAt)}` : e.nextAt ? `Next ${dayjs(e.nextAt).fromNow()}` : 'No upcoming date'}</Text>
               </Stack>
             ),
           },
@@ -115,7 +115,7 @@ export default function Events() {
             render: e => (
               <Stack gap={4}>
                 <UserCell user={e.host ?? undefined} />
-                {!e.hostCanRun && (
+                {!e.hostCanRun && !e.deletedAt && (
                   <Alert p={4} color="orange" icon={<IconAlertTriangle size={14} />}>
                     <Text size="xs">Not running: the host isn’t an active super user</Text>
                   </Alert>
@@ -136,9 +136,9 @@ export default function Events() {
             accessor: 'actions', title: 'In app', textAlign: 'center',
             render: e => (
               <Group gap={6} justify="center" wrap="nowrap">
-                <Tooltip label={e.active ? 'Shown in the app · click to hide' : 'Hidden · click to show'}>
+                {e.deletedAt ? <Badge variant="light" color="gray" tt="none">Deleted by host</Badge> : <Tooltip label={e.active ? 'Shown in the app · click to hide' : 'Hidden · click to show'}>
                   <Switch size="sm" checked={e.active} onChange={x => setVisible(e, x.currentTarget.checked)} aria-label="Shown in the app" />
-                </Tooltip>
+                </Tooltip>}
                 <Tooltip label="Delete event">
                   <ActionIcon variant="subtle" color="red" onClick={() => remove(e)} aria-label="Delete event"><IconTrash size={16} /></ActionIcon>
                 </Tooltip>
