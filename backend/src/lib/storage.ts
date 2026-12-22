@@ -21,9 +21,9 @@ export const Crop = z
 
 /**
  * Re-encodes every upload to WebP: strips EXIF/GPS, drops anything that isn't really an image,
- * and the random name means nobody can guess or overwrite another file.
+ * and the random name means nobody can guess or overwrite another file. The name starts with the uploader's id (ownUpload).
  */
-export async function saveImage(buf: Buffer, kind: UploadKind, crop?: z.infer<typeof Crop>) {
+export async function saveImage(buf: Buffer, kind: UploadKind, owner: string, crop?: z.infer<typeof Crop>) {
   let out: Buffer;
   try {
     const img = sharp(buf, { limitInputPixels: 50_000_000 }).autoOrient();
@@ -38,7 +38,7 @@ export async function saveImage(buf: Buffer, kind: UploadKind, crop?: z.infer<ty
   } catch {
     throw badRequest('That file is not a supported image', 'invalid_image');
   }
-  const name = `${kind}/${randomUUID()}.webp`;
+  const name = `${kind}/${owner}_${randomUUID()}.webp`;
   await mkdir(join(config.UPLOAD_DIR, kind), { recursive: true });
   await writeFile(join(config.UPLOAD_DIR, name), out);
   return `${config.PUBLIC_URL}/uploads/${name}`;
@@ -49,6 +49,13 @@ export const UploadUrl = z
   .string()
   .max(300)
   .refine(u => u.startsWith(`${config.PUBLIC_URL}/uploads/`) && !u.includes('..'), 'Upload the image first');
+
+/**
+ * `userId` uploaded it. Profiles and events may only point at their owner's own files: deleting the account or event
+ * deletes them, so someone else's photo there would go too. Files from before owners were in the name match nobody.
+ */
+export const ownUpload = (url: string, userId: string) =>
+  url.startsWith(`${config.PUBLIC_URL}/uploads/`) && url.slice(url.lastIndexOf('/') + 1).startsWith(`${userId}_`);
 
 /** Deletes one of our uploads from disk (account deletion, replaced images). Unknown URLs are ignored. */
 export async function removeUpload(url: string | null | undefined) {

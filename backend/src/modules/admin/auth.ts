@@ -15,6 +15,8 @@ export default async function adminAuth(fastify: FastifyInstance) {
   app.post('/admin/auth/login', { schema: { body: z.object({ email: z.email(), password: z.string().min(1).max(200) }) } }, async (req, reply) => {
     const email = req.body.email.toLowerCase();
     await limit(`alogin:${req.ip}:${email}`, 5, 900, 'Too many attempts, try again in 15 minutes');
+    // And across all IPs: guesses spread over many machines get 30 an hour per admin, not 5 per machine
+    await limit(`alogin:${email}`, 30, 3600, 'Too many attempts on this account, try again in an hour');
     const a = await C.admins.findOne({ emailLower: email, disabled: { $ne: true } });
     const ok = await verifyPassword(req.body.password, a?.passwordHash ?? DUMMY_HASH);
     if (!a || !ok) throw unauthorized('Wrong email or password');

@@ -4,7 +4,7 @@ import { C, out } from '../../lib/db.ts';
 import { badRequest, notFound } from '../../lib/errors.ts';
 import { requireUser } from '../../lib/auth.ts';
 import { HttpUrl, limit, typed } from '../../lib/util.ts';
-import { APP_KINDS, Crop, MAX_UPLOAD, saveImage, UploadUrl } from '../../lib/storage.ts';
+import { APP_KINDS, Crop, MAX_UPLOAD, ownUpload, saveImage, UploadUrl } from '../../lib/storage.ts';
 import { latestLegal } from '../content/routes.ts';
 import { activity } from '../admin/log.ts';
 import { deleteAccount } from '../users/service.ts';
@@ -81,6 +81,12 @@ export default async function me(fastify: FastifyInstance) {
 
   app.patch('/me', { schema: { body: Patch } }, async req => {
     const { step, experiences, ...fields } = req.body;
+    if (fields.avatarUrl || fields.photos) {
+      const cur = await C.users.findOne({ _id: req.user.id }, { projection: { avatarUrl: 1, photos: 1 } });
+      const had = [cur?.avatarUrl, ...(cur?.photos ?? [])];
+      if ([fields.avatarUrl, ...(fields.photos ?? [])].some(u => u && !had.includes(u) && !ownUpload(u, req.user.id)))
+        throw badRequest('Upload the image first');
+    }
     const set: Record<string, unknown> = { ...fields };
     if (experiences) Object.assign(set, { experiences, experienceYears: experienceYears(experiences) });
     if (Object.keys(set).length) await C.users.updateOne({ _id: req.user.id }, { $set: set });
@@ -136,6 +142,6 @@ export default async function me(fastify: FastifyInstance) {
     await limit(`upload:${req.user.id}`, 30, 3600, 'Upload limit reached, try again later');
     const file = await req.file({ limits: { fileSize: MAX_UPLOAD, files: 1 } });
     if (!file) throw badRequest('Attach an image as "file"');
-    return { url: await saveImage(await file.toBuffer(), req.query.kind, req.query.crop) };
+    return { url: await saveImage(await file.toBuffer(), req.query.kind, req.user.id, req.query.crop) };
   });
 }

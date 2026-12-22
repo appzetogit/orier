@@ -59,6 +59,28 @@ test('room events reach subscribed members only', async () => {
   s.close();
 });
 
+test('a junk room.subscribe (a number where the callback goes) is ignored, not fatal to the server', async () => {
+  const m = await member();
+  const s = await connect('/', { auth: { token: m.token } });
+  s.emit('room.subscribe', 'not-a-room', 5);
+  s.emit('room.subscribe', { $ne: null }, {});
+  expect(await s.emitWithAck('room.subscribe', '00000000-0000-0000-0000-000000000000')).toBe(false);
+  expect((await api(m.token, 'GET', '/me')).statusCode).toBe(200);
+  s.close();
+});
+
+test('room.subscribe in a loop is refused after 30 a minute, without a DB read each', async () => {
+  const h = await member();
+  const room = (await api(h.token, 'POST', '/rooms', { title: 'Subscribe flood test room', description: 'Checking the per-socket subscribe cap', interest: null })).json().room;
+  const s = await connect('/', { auth: { token: h.token } });
+  const answers = [];
+  for (let i = 0; i < 31; i++) answers.push(await s.emitWithAck('room.subscribe', room.id));
+  expect(answers.slice(0, 30).every(Boolean)).toBe(true); // the host is in their room
+  expect(answers[30]).toBe(false);
+  s.close();
+  await api(h.token, 'POST', `/rooms/${room.id}/end`);
+});
+
 test('admin namespace uses the session cookie', async () => {
   const a = await admin();
   await expect(connect('/admin', {})).rejects.toThrow('unauthorized');

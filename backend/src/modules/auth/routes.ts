@@ -109,10 +109,11 @@ export default async function auth(fastify: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.post('/auth/refresh', { schema: { body: z.object({ refreshToken: z.string().min(20).max(100) }) } }, async req => {
-    await limit(`refresh:${req.ip}`, 60, 3600);
-    return refreshSession(req.body.refreshToken);
-  });
+  // No per-IP cap of its own: a refresh token can't be guessed, and phones sharing a carrier or office IP refresh every
+  // 15 min each, so a small cap here failed them all (the global per-IP limit still applies)
+  app.post('/auth/refresh', { schema: { body: z.object({ refreshToken: z.string().min(20).max(100) }) } }, async req =>
+    refreshSession(req.body.refreshToken),
+  );
 
   app.post('/auth/logout', { onRequest: requireUser }, async (req, reply) => {
     await revokeSession(req.sessionId);

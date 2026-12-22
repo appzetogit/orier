@@ -287,11 +287,13 @@ export default async function rooms(fastify: FastifyInstance) {
       toAdmins('report.created', { ...out(report), roomTitle: room.title });
       await activity('report', `“${room.title}” reported: ${req.body.reason}`, `/admin/reports?id=${report._id}`);
 
-      // Auto-suspend a host reported by that many different people (0 = off). People, not reports: one person reporting five
-      // of someone's rooms mustn't be able to suspend them
+      // Auto-suspend a host reported by that many different people (0 = off). People, not reports, and only accounts a week
+      // old: one person reporting five of someone's rooms, or five throwaway sign-ups, mustn't be able to suspend them.
+      // Every report still reaches the admins
       const { autoSuspendReports } = await getSettings();
       if (autoSuspendReports > 0) {
-        const n = (await C.reports.distinct('reporterId', { targetId: room.hostId, status: 'open' })).length;
+        const reporters = await C.reports.distinct('reporterId', { targetId: room.hostId, status: 'open' });
+        const n = await C.users.countDocuments({ _id: { $in: reporters }, status: 'active', createdAt: { $lt: new Date(Date.now() - 7 * 864e5) } });
         if (n >= autoSuspendReports) {
           const host = await C.users.findOne({ _id: room.hostId }, { projection: { fullName: 1, status: 1 } });
           if (host?.status === 'active') {

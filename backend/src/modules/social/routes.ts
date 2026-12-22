@@ -70,10 +70,12 @@ export default async function social(fastify: FastifyInstance) {
     );
     await redis.del(`sugg:${other}`);
     toUser(other, 'connection.updated', { userId: me, connection: 'incoming' });
-    await notify([other], 'connection_request', {
-      actorId: me,
-      push: { title: 'New connection request', body: `${req.user.fullName} wants to connect` },
-    });
+    // Request, withdraw, request again: one notification a day per pair, however often they tap
+    if (await redis.set(`connnote:${me}:${other}`, '1', 'EX', 86400, 'NX'))
+      await notify([other], 'connection_request', {
+        actorId: me,
+        push: { title: 'New connection request', body: `${req.user.fullName} wants to connect` },
+      });
     return { connection: 'requested' };
   });
 

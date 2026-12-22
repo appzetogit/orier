@@ -67,6 +67,8 @@ export function attachRealtime(server: HttpServer) {
   io.use(async (socket, next) => {
     const s = await verifyAccess(socket.handshake.auth?.token).catch(() => null);
     if (!s) return next(new Error('unauthorized'));
+    // One sign-in opening sockets by the hundred: each costs memory and a heartbeat. Per node
+    if ((io!.of('/').adapter.rooms.get(`u:${s.userId}`)?.size ?? 0) >= 10) return next(new Error('too_many_connections'));
     socket.data = s;
     next();
   });
@@ -76,13 +78,18 @@ export function attachRealtime(server: HttpServer) {
     socket.join([`u:${userId}`, `s:${sessionId}`]);
     touch([userId]);
 
-    // Only people currently in the room get its live events.
-    socket.on('room.subscribe', async (roomId: unknown, ack?: (ok: boolean) => void) => {
+    // Only people currently in the room get its live events. Whatever the client sends is untrusted: a thrown error here
+    // is an unhandled rejection, which would take the whole node down. Each call is a DB read, so a loop gets refused
+    let calls = 0, since = Date.now();
+    socket.on('room.subscribe', async (roomId: unknown, ack: unknown) => {
+      const reply = typeof ack === 'function' ? (ack as (ok: boolean) => void) : () => {};
+      if (Date.now() - since > 60_000) (calls = 0), (since = Date.now());
+      if (++calls > 30) return reply(false);
       const p = typeof roomId === 'string' && /^[0-9a-f-]{36}$/.test(roomId)
-        ? await C.participants.findOne({ roomId, userId, leftAt: null }, { projection: { _id: 1 } })
+        ? await C.participants.findOne({ roomId, userId, leftAt: null }, { projection: { _id: 1 } }).catch(() => null)
         : null;
       if (p) socket.join(`r:${roomId}`);
-      ack?.(!!p);
+      reply(!!p);
     });
     socket.on('room.unsubscribe', (roomId: unknown) => typeof roomId === 'string' && socket.leave(`r:${roomId}`));
 

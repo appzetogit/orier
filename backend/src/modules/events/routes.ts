@@ -3,10 +3,10 @@ import type { Document, Filter } from 'mongodb';
 import { z } from 'zod';
 import { C, uuid7 } from '../../lib/db.ts';
 import { redis } from '../../lib/redis.ts';
-import { conflict, forbidden, notFound } from '../../lib/errors.ts';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { requireMember } from '../../lib/auth.ts';
 import { contentChanged } from '../../lib/realtime.ts';
-import { removeUpload, UploadUrl } from '../../lib/storage.ts';
+import { ownUpload, removeUpload, UploadUrl } from '../../lib/storage.ts';
 import { blockedWith, cards, IdParam, limit, today, typed } from '../../lib/util.ts';
 import { assertRoomText, createRoom } from '../rooms/service.ts';
 import { notifyAll } from '../notifications/service.ts';
@@ -122,6 +122,7 @@ export default async function events(fastify: FastifyInstance) {
     const { title, description, cadence, time } = req.body;
     const weekday = cadence === 'weekly' ? req.body.weekday : null;
     if (!(await C.users.countDocuments({ _id: req.user.id, superUser: true }, { limit: 1 }))) throw forbidden('Only super users can host events');
+    if (req.body.imageUrl && !ownUpload(req.body.imageUrl, req.user.id)) throw badRequest('Upload the image first');
     await assertRoomText(title, description);
     // The reply to a create can get lost on a flaky network and the host taps Create again: don't make it twice
     if (await C.events.countDocuments({ hostId: req.user.id, title, cadence, time, weekday, deletedAt: null }, { limit: 1 }))

@@ -22,6 +22,15 @@ describe('connections', () => {
     expect((await api(b.token, 'GET', `/users/${a.id}`)).json()).toMatchObject({ connection: 'none', connectionsCount: 0 });
   });
 
+  test('request, withdraw, request again: one notification a day, not one per tap', async () => {
+    const [a, b] = await Promise.all([member(), member()]);
+    for (let i = 0; i < 3; i++) {
+      expect((await api(a.token, 'POST', `/users/${b.id}/connect`)).json()).toEqual({ connection: 'requested' });
+      await api(a.token, 'DELETE', `/users/${b.id}/connect`);
+    }
+    expect(await C.notifications.countDocuments({ userId: b.id, kind: 'connection_request' })).toBe(1);
+  });
+
   test('connecting back to an incoming request accepts it', async () => {
     const [a, b] = await Promise.all([member(), member()]);
     await api(a.token, 'POST', `/users/${b.id}/connect`);

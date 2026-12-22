@@ -34,8 +34,8 @@ const env = z
     /** Path to the Firebase service-account JSON. Empty = push disabled. */
     FCM_SERVICE_ACCOUNT: optional,
   })
-  .refine(e => e.NODE_ENV !== 'production' || (e.REDIS_URL && !e.OTP_SECRET.startsWith('dev-only')), {
-    message: 'Production needs REDIS_URL and a real OTP_SECRET',
+  .refine(e => e.NODE_ENV !== 'production' || (e.REDIS_URL && !e.OTP_SECRET.startsWith('dev-only') && e.SMS_URL), {
+    message: 'Production needs REDIS_URL, a real OTP_SECRET and SMS_URL (without it every code is 123456: anyone signs in as anyone)',
   })
   .parse(process.env);
 

@@ -41,7 +41,7 @@ export async function member(name = `Member ${randomInt(1e6)}`, location = 'Mumb
   const steps = [
     { fullName: name, gender: 'Male', dob: '1995-04-12', step: 'work' },
     { position: 'Product Designer', company: 'Acme', location, step: 'photo' },
-    { avatarUrl: `${config.PUBLIC_URL}/uploads/avatar/test.webp`, step: 'terms' },
+    { avatarUrl: `${config.PUBLIC_URL}/uploads/avatar/${s.user.id}_test.webp`, step: 'terms' },
   ];
   for (const body of steps) expect((await api(t, 'PATCH', '/me', body)).statusCode).toBe(200);
   const { legal } = (await api(t, 'GET', '/config')).json();

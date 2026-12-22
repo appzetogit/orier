@@ -35,3 +35,33 @@ test('avatar crop is taken from the photo as the phone shows it (EXIF-rotated)',
   expect((await saved('0,0.5,0.5,0.5')).blue).toBeGreaterThan(200);
   for (const bad of ['0.8,0,0.5,0.5', '0,0,0,1', '1,2,3', 'x']) expect((await upload(bad)).statusCode).toBe(400);
 });
+
+test('a profile takes only its own uploads, so deleting an account never deletes someone else’s photo', async () => {
+  const [victim, attacker] = await Promise.all([member(), member()]);
+  const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#0a0' } }).png().toBuffer();
+  const upload = async (token: string) => {
+    const b = 'orier-test-boundary';
+    const body = Buffer.concat([
+      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n`),
+      png,
+      Buffer.from(`\r\n--${b}--\r\n`),
+    ]);
+    const res = await api(token, 'POST', '/media?kind=avatar', body, { 'content-type': `multipart/form-data; boundary=${b}` });
+    expect(res.statusCode).toBe(200);
+    return res.json().url as string;
+  };
+  const theirs = await upload(victim.token);
+  expect((await api(victim.token, 'PATCH', '/me', { avatarUrl: theirs })).statusCode).toBe(200);
+  const served = async (url: string) => (await app.inject(new URL(url).pathname)).statusCode;
+
+  expect((await api(attacker.token, 'PATCH', '/me', { avatarUrl: theirs })).statusCode).toBe(400);
+  expect((await api(attacker.token, 'PATCH', '/me', { photos: [theirs] })).statusCode).toBe(400);
+  const mine = await upload(attacker.token);
+  expect((await api(attacker.token, 'PATCH', '/me', { photos: [mine] })).statusCode).toBe(200);
+  // What's already on the profile (files from before owners were in the name) can stay, reordered or not
+  expect((await api(attacker.token, 'PATCH', '/me', { photos: [mine, mine] })).statusCode).toBe(200);
+
+  expect((await api(attacker.token, 'DELETE', '/me')).statusCode).toBe(204);
+  expect(await served(mine)).toBe(404); // their own photo went with the account
+  expect(await served(theirs)).toBe(200);
+});

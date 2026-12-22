@@ -227,7 +227,7 @@ export default async function adminContent(fastify: FastifyInstance) {
   app.post('/admin/media', { onRequest: staff, schema: { querystring: z.object({ kind: z.enum(ADMIN_KINDS) }) } }, async req => {
     const file = await req.file({ limits: { fileSize: MAX_UPLOAD, files: 1 } });
     if (!file) throw badRequest('Attach an image as "file"');
-    return { url: await saveImage(await file.toBuffer(), req.query.kind) };
+    return { url: await saveImage(await file.toBuffer(), req.query.kind, req.admin.id) };
   });
 
   app.get(
