@@ -5,7 +5,7 @@ import { LIVE_API_URL, LOCAL_API_URL } from '@env';
 // Both URLs live in .env: dev builds use LOCAL_API_URL, the release APK uses LIVE_API_URL
 export const API_URL = __DEV__ ? LOCAL_API_URL : LIVE_API_URL;
 /** Sent on every request; the server answers 426 below the admin's "minimum app version". Keep in step with versionName. */
-export const APP_VERSION = '1.0.9';
+export const APP_VERSION = '1.0.10';
 
 export const apiClient = axios.create({
   baseURL: `${API_URL}/v1`,

@@ -6,8 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/main.ts",
-    "start": "node --env-file-if-exists=.env src/main.ts",
+    "dev": "node init && node --env-file-if-exists=.env --watch src/main.ts",
+    "start": "node init && node --env-file-if-exists=.env src/main.ts",
     "typecheck": "tsc",
     "test": "vitest run",
     "migrate": "node --env-file-if-exists=.env src/db/migrate.ts",

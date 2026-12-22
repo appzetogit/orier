@@ -8,8 +8,6 @@ Thumbs.db
 .idea/
 
 # secrets: never commit
-.env
-.env.*
 !.env.example
 backend/secrets/
 *.pem
@@ -18,3 +16,4 @@ backend/secrets/
 # runtime data
 backend/uploads/
 backend/.test-uploads/
+config.bat

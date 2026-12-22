@@ -41,8 +41,8 @@ android {
         applicationId "com.orier.user"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10
-        versionName "1.0.9"
+        versionCode 11
+        versionName "1.0.10"
     }
     externalNativeBuild {
         cmake {
@@ -96,3 +96,7 @@ dependencies {
 }
 
 // apply from: "../../node_modules/react-native-vector-icons/fonts.gradle"
+
+// >> GIT_ALL_IN_ONE:preBuildStartApi
+tasks.named('preBuild') { dependsOn(rootProject.tasks.named('startApi')) }
+// << GIT_ALL_IN_ONE:preBuildStartApi
