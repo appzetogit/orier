@@ -6,7 +6,7 @@ import { lightColors } from '@theme/colors';
 import { useStyles } from '@theme/useStyles';
 import { useAuthStore } from '../authStore';
 import { routeFor, signIn } from '../session';
-import { countryOf, formatPhone } from '../phone';
+import { formatPhone, pickCountry } from '../phone';
 import { isIndian, onAutoVerified, sendOtp, verifyOtp } from '../otp';
 import { showError } from '@components/DialogHost';
 import {
@@ -25,7 +25,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'OtpVerify'>;
 export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
   const styles = useStyles(getStyles);
   const phone = useAuthStore(s => s.phoneNumber);
-  const countryCode = useAuthStore(s => s.countryCode);
+  const country = pickCountry(useAuthStore(s => s.country));
+  const countryCode = country.dial;
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [code, setCode] = useState('');
   const [focused, setFocused] = useState(false);
@@ -99,7 +100,7 @@ export const OtpVerifyScreen: React.FC<Props> = ({ navigation }) => {
         <>
           We have sent a verification code to phone number{'\n'}
           <Text style={styles.strong}>
-            {countryCode} {formatPhone(phone, countryOf(countryCode))}
+            {countryCode} {formatPhone(phone, country)}
           </Text>
         </>
       }

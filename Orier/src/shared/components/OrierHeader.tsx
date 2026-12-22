@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { darkColors, lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../../features/auth/authStore';
-import { countryOf, formatPhone } from '../../features/auth/phone';
+import { formatPhone, pickCountry } from '../../features/auth/phone';
 import { useAppNavigation } from '@navigation/useAppNavigation';
 import { confirmDialog } from './DialogHost';
 import { signOut as endSession } from '../../features/auth/session';
@@ -119,7 +119,7 @@ const ProfileMenu: React.FC<{
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const fullName = useAuthStore(s => s.fullName);
-  const countryCode = useAuthStore(s => s.countryCode);
+  const country = pickCountry(useAuthStore(s => s.country));
   const phoneNumber = useAuthStore(s => s.phoneNumber);
   // iOS can't present the confirm dialog (another Modal) while this one is
   // still dismissing, so the tapped action runs once the menu is gone.
@@ -214,7 +214,7 @@ const ProfileMenu: React.FC<{
             </View>
             {/* No email in the profile yet, so show the verified phone */}
             <Text style={styles.userSub} numberOfLines={1}>
-              {countryCode} {formatPhone(phoneNumber, countryOf(countryCode))}
+              {country.dial} {formatPhone(phoneNumber, country)}
             </Text>
           </View>
           <View style={styles.menuAvatarRing}>

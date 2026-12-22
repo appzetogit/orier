@@ -7,17 +7,18 @@ import './landing.css';
 
 /** Same countries as the app's sign-in (Orier/src/features/auth/phone.ts). */
 const COUNTRIES = [
-  { name: 'India', dial: '+91', length: 10 },
-  { name: 'United States', dial: '+1', length: 10 },
-  { name: 'Canada', dial: '+1', length: 10 },
-  { name: 'Australia', dial: '+61', length: 9 },
+  { iso: 'IN', name: 'India', dial: '+91', length: 10 },
+  { iso: 'US', name: 'United States', dial: '+1', length: 10 },
+  { iso: 'CA', name: 'Canada', dial: '+1', length: 10 },
+  { iso: 'AU', name: 'Australia', dial: '+61', length: 9 },
 ];
 // Loaded only when someone outside India asks for a code
 const firebaseOtp = () => import('./firebaseOtp');
 
 /** orier.app/delete-account: the account-deletion link Google Play asks for. Same deletion as Settings > Delete account in the app. */
 export default function DeleteAccountPage() {
-  const [country, setCountry] = useState(COUNTRIES[0]!);
+  // Starts on the browser's region ("en-US" → US; a bare "en" counts as US), else India
+  const [country, setCountry] = useState(() => COUNTRIES.find(c => c.iso === new Intl.Locale(navigator.language).maximize().region) ?? COUNTRIES[0]!);
   const [digits, setDigits] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'phone' | 'code' | 'done'>('phone');

@@ -9,7 +9,8 @@ export type Gender = 'Male' | 'Female' | '';
 
 /** The signed-in user, in the shape the screens use. The server (`/me`) is the source of truth; this is its cache. */
 export interface Profile {
-  countryCode: string;
+  /** ISO code of the sign-in country the user picked or signed in with; "" = take the phone's own (pickCountry). */
+  country: string;
   phoneNumber: string; // digits only
   fullName: string;
   gender: Gender;
@@ -45,7 +46,7 @@ interface AuthState extends Profile {
 }
 
 const emptyProfile: Profile = {
-  countryCode: '+91',
+  country: '',
   phoneNumber: '',
   fullName: '',
   gender: '',
@@ -70,15 +71,16 @@ const isoToDob = (iso: string | null) => (iso ? iso.split('-').reverse().join('/
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    set => ({
+    (set, get) => ({
       ...emptyProfile,
       ...emptyAccount,
       update: patch => set(patch),
-      setMe: me =>
+      setMe: me => {
+        const c = countryOf(me.phone, get().country);
         set({
           id: me.id,
-          countryCode: countryOf(me.phone).dial,
-          phoneNumber: me.phone.slice(countryOf(me.phone).dial.length),
+          country: c.iso,
+          phoneNumber: me.phone.slice(c.dial.length),
           fullName: me.fullName,
           gender: me.gender ?? '',
           dob: isoToDob(me.dob),
@@ -100,8 +102,10 @@ export const useAuthStore = create<AuthState>()(
           thumbsCount: me.thumbsCount,
           onboardingStep: me.onboardingStep,
           isOnboarded: me.onboardingStep === 'done',
-        }),
-      reset: () => set({ ...emptyProfile, ...emptyAccount }),
+        });
+      },
+      // The country stays for the next sign-in
+      reset: () => set({ ...emptyProfile, ...emptyAccount, country: get().country }),
     }),
     { name: 'orier-auth-storage', storage: createJSONStorage(() => zustandStorage) },
   ),

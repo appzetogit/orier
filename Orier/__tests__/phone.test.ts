@@ -1,4 +1,4 @@
-import { COUNTRIES, countryOf, formatPhone, toDigits } from '../src/features/auth/phone';
+import { COUNTRIES, countryOf, formatPhone, pickCountry, toDigits } from '../src/features/auth/phone';
 
 const [IN, US, CA, AU] = COUNTRIES;
 
@@ -29,4 +29,13 @@ test('a full number finds its country, and is grouped the local way', () => {
   expect(formatPhone('9876543210', IN)).toBe('98765 43210');
   expect(formatPhone('41555526', US)).toBe('415 555 26');
   expect(formatPhone('415', US)).toBe('415');
+});
+
+test('starts on the saved country, else the phone’s own (SIM → network → region), else India', () => {
+  expect(pickCountry('CA', 'US')).toBe(CA);
+  expect(pickCountry('', 'US')).toBe(US);
+  expect(pickCountry('', 'GB')).toBe(IN); // not open there yet
+  expect(pickCountry('', '')).toBe(IN);
+  expect(countryOf('+14165552671', 'CA')).toBe(CA);
+  expect(countryOf('+919876543210', 'CA')).toBe(IN);
 });

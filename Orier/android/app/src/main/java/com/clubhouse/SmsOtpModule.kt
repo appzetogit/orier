@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.telephony.TelephonyManager
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import com.facebook.react.ReactPackage
@@ -18,6 +19,7 @@ import com.google.android.gms.auth.api.phone.SmsRetriever
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
 import java.security.MessageDigest
+import java.util.Locale
 
 /**
  * Reads the OTP SMS without any SMS permission; listen() resolves with its text, or null.
@@ -30,7 +32,14 @@ class SmsOtpModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
 
   override fun getName() = "SmsOtp"
 
-  override fun getConstants() = mapOf("appHash" to appHash())
+  override fun getConstants() = mapOf("appHash" to appHash(), "country" to country())
+
+  /** Where the phone is from, for the sign-in country: SIM, then the network it is on, then the device region. No permission needed. */
+  private fun country(): String {
+    val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    return listOf({ tm?.simCountryIso }, { tm?.networkCountryIso }, { Locale.getDefault().country })
+      .firstNotNullOfOrNull { runCatching(it).getOrNull()?.takeIf(String::isNotBlank) }?.uppercase(Locale.ROOT) ?: ""
+  }
 
   /** Google's formula: the first 11 base64 characters of SHA-256("<package> <signing certificate in hex>"). */
   @Suppress("DEPRECATION")

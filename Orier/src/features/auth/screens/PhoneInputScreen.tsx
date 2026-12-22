@@ -6,7 +6,7 @@ import { RootStackParamList } from '@navigation/types';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { useAuthStore } from '../authStore';
-import { COUNTRIES, countryOf, formatPhone, toDigits } from '../phone';
+import { COUNTRIES, formatPhone, pickCountry, toDigits } from '../phone';
 import { isIndian, sendOtp } from '../otp';
 import { showError } from '@components/DialogHost';
 import { OptionSheet } from '@components/OptionSheet';
@@ -25,7 +25,7 @@ export const PhoneInputScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useThemeColors();
   const phone = useAuthStore(s => s.phoneNumber);
   const update = useAuthStore(s => s.update);
-  const [country, setCountry] = useState(() => countryOf(useAuthStore.getState().countryCode));
+  const country = pickCountry(useAuthStore(s => s.country));
   const [picking, setPicking] = useState(false);
   const [focused, setFocused] = useState(false);
   const [sending, setSending] = useState(false);
@@ -106,10 +106,7 @@ export const PhoneInputScreen: React.FC<Props> = ({ navigation }) => {
           emoji: c.flag,
           label: c.name,
           hint: c.dial,
-          onPress: () => {
-            setCountry(c);
-            update({ countryCode: c.dial, phoneNumber: '' });
-          },
+          onPress: () => update({ country: c.iso, phoneNumber: '' }),
         }))}
         onClose={() => setPicking(false)}
       />
