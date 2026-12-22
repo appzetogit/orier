@@ -1,6 +1,6 @@
 import { createSign, generateKeyPairSync, randomInt } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { api, login, member, newPhone } from './helpers.ts';
+import { admin, api, login, member, newPhone } from './helpers.ts';
 import { smsOutbox } from '../src/lib/sms.ts';
 import { C, uuid7 } from '../src/lib/db.ts';
 import { newUser } from '../src/modules/users/service.ts';
@@ -186,6 +186,20 @@ describe('onboarding', () => {
     const exp = (start: string, end: string) => ({ experiences: [{ id: '1', title: 'Dev', company: 'X', start, end, location: '', description: '' }] });
     expect((await api(m.token, 'PATCH', '/me', exp('01/01/2022', '01/01/2020'))).statusCode).toBe(400);
     expect((await api(m.token, 'PATCH', '/me', exp('01/01/2020', ''))).statusCode).toBe(200);
+  });
+
+  test('education: saved on my profile, shown to others, end year not before the start', async () => {
+    const [m, other] = await Promise.all([member(), member()]);
+    expect((await api(m.token, 'GET', '/me')).json().education).toEqual([]);
+    const edu = {
+      id: '1', school: 'California College of the Arts', degree: 'BFA', field: 'Interaction Design',
+      start: '01/02/2018', end: '01/02/2022', location: 'San Francisco, CA', description: 'Designed a campus navigation app',
+    };
+    expect((await api(m.token, 'PATCH', '/me', { education: [{ ...edu, end: '01/02/2017' }] })).statusCode).toBe(400);
+    expect((await api(m.token, 'PATCH', '/me', { education: [edu] })).json().education).toEqual([edu]);
+    expect((await api(other.token, 'GET', `/users/${m.id}`)).json().education).toEqual([edu]);
+    expect((await (await admin('Support')).call('GET', `/admin/users/${m.id}`)).json().education).toEqual([edu]);
+    expect((await api(m.token, 'PATCH', '/me', { education: Array.from({ length: 11 }, (_, i) => ({ ...edu, id: String(i) })) })).statusCode).toBe(400);
   });
 
   test('delete account scrubs the user and signs them out', async () => {

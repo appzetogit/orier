@@ -27,6 +27,17 @@ export interface Experience {
   description: string;
 }
 
+export interface Education {
+  id: string;
+  school: string;
+  degree: string;
+  field: string;
+  start: string; // DD/MM/YYYY
+  end: string; // DD/MM/YYYY, may be ahead (expected), or ''
+  location: string;
+  description: string;
+}
+
 export type OnboardingStep = 'personal' | 'work' | 'photo' | 'terms' | 'done';
 export interface Me {
   id: string;
@@ -46,6 +57,7 @@ export interface Me {
   extraLinks: string[];
   photos: string[];
   experiences: Experience[];
+  education: Education[];
   verified: boolean;
   /** Admin-granted: may schedule daily and weekly events. */
   superUser: boolean;
@@ -74,6 +86,7 @@ export interface Profile {
   about: string;
   photos: string[];
   experiences: Experience[];
+  education: Education[];
   connectionsCount: number;
   /** Thumbs up received in rooms, all time. */
   thumbsCount: number;

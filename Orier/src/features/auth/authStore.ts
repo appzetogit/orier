@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { zustandStorage } from '../../shared/services/storage';
-import type { Experience, Me, OnboardingStep } from '../../shared/services/api';
+import type { Education, Experience, Me, OnboardingStep } from '../../shared/services/api';
 import { countryOf } from './phone';
 
-export type { Experience };
+export type { Education, Experience };
 export type Gender = 'Male' | 'Female' | '';
 
 /** The signed-in user, in the shape the screens use. The server (`/me`) is the source of truth; this is its cache. */
@@ -27,6 +27,7 @@ export interface Profile {
   about: string;
   photos: string[];
   experiences: Experience[];
+  education: Education[];
 }
 
 
@@ -63,6 +64,7 @@ const emptyProfile: Profile = {
   about: '',
   photos: [],
   experiences: [],
+  education: [],
 };
 const emptyAccount = { id: '', verified: false, superUser: false, connectionsCount: 0, thumbsCount: 0, onboardingStep: null, isOnboarded: false };
 
@@ -96,6 +98,7 @@ export const useAuthStore = create<AuthState>()(
           about: me.about,
           photos: me.photos,
           experiences: me.experiences,
+          education: me.education ?? [],
           verified: me.verified,
           superUser: !!me.superUser,
           connectionsCount: me.connectionsCount,

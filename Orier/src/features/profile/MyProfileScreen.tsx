@@ -53,6 +53,7 @@ export const MyProfileScreen: React.FC<Props> = ({ navigation }) => {
     about: me.about,
     photos: me.photos,
     experiences: me.experiences,
+    education: me.education,
     connectionsCount: me.connectionsCount,
     thumbsCount: me.thumbsCount,
   };

@@ -9,7 +9,7 @@ export const newUser = (id: string, phone: string) => {
   const now = new Date();
   return {
     _id: id, phone, fullName: '', gender: null, dob: null, position: '', company: '', location: '', avatarUrl: null,
-    bio: '', about: '', website: '', linkedin: '', instagram: '', extraLinks: [], photos: [], experiences: [], experienceYears: 0,
+    bio: '', about: '', website: '', linkedin: '', instagram: '', extraLinks: [], photos: [], experiences: [], experienceYears: 0, education: [],
     verified: false, superUser: false, status: 'active', statusReason: null, suspendedUntil: null, onboardingStep: 'personal',
     consentAt: null, termsVersion: null, privacyVersion: null, connectionsCount: 0, thumbsCount: 0, createdAt: now, lastActiveAt: now, deletedAt: null,
   };

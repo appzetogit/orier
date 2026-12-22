@@ -13,7 +13,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MCIcon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
-import type { Profile } from '@services/api';
+import type { Education, Profile } from '@services/api';
 import { formatCount, formatMonth } from '@utils/format';
 import { VerifiedBadge } from '@components/VerifiedBadge';
 
@@ -32,6 +32,7 @@ export type ViewProfile = Pick<
   | 'about'
   | 'photos'
   | 'experiences'
+  | 'education'
   | 'connectionsCount'
   | 'thumbsCount'
 > &
@@ -300,8 +301,38 @@ export const ProfileView: React.FC<Props> = ({
           ))}
         </>
       )}
+
+      {!!p.education?.length && (
+        <>
+          <SectionTitle icon="school" title="Education" />
+          {p.education.map(x => (
+            <View key={x.id} style={[styles.card, styles.expCard]}>
+              <View style={styles.expTop}>
+                <Text style={[styles.expTitle, styles.eduSchool]}>{x.school}</Text>
+                <Text style={styles.expDate}>{years(x)}</Text>
+              </View>
+              {!!(x.degree || x.field) && (
+                <Text style={styles.expCompany}>
+                  {x.degree && x.field
+                    ? `${x.degree} in ${x.field}`
+                    : x.degree || x.field}
+                </Text>
+              )}
+              {!!x.location && (
+                <Text style={styles.eduPlace}>{x.location}</Text>
+              )}
+            </View>
+          ))}
+        </>
+      )}
     </ScrollView>
   );
+};
+
+/** "01/02/2018" … "01/02/2022" → "2018 – 2022" */
+const years = (x: Education) => {
+  const [s, e] = [x.start.slice(6), x.end.slice(6)];
+  return s ? `${s} – ${e || 'Present'}` : e;
 };
 
 const SectionTitle: React.FC<{ icon: string; title: string }> = ({
@@ -496,6 +527,8 @@ const getStyles = (colors: typeof lightColors) =>
     expDate: { fontSize: 12, color: colors.textMuted },
     expCompany: { marginTop: 6, fontSize: 12, color: colors.text },
     expCompanyName: { fontWeight: '700' },
+    eduSchool: { flex: 1, marginRight: 10 },
+    eduPlace: { marginTop: 2, fontSize: 12, color: colors.textMuted },
     expDesc: {
       marginTop: 4,
       fontSize: 12,

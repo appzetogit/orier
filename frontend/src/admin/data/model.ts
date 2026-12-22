@@ -58,6 +58,18 @@ export interface Experience {
   description: string;
 }
 
+export interface Education {
+  id: string;
+  school: string;
+  degree: string;
+  field: string;
+  /** DD/MM/YYYY, or '' */
+  start: string;
+  end: string;
+  location: string;
+  description: string;
+}
+
 export interface User extends Card {
   phone: string;
   gender: 'Male' | 'Female' | null;
@@ -108,6 +120,7 @@ export interface UserDetail extends User {
   extraLinks: string[];
   photos: string[];
   experiences: Experience[];
+  education: Education[];
   consentAt: Time | null;
   termsVersion: number | null;
   privacyVersion: number | null;

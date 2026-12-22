@@ -207,7 +207,7 @@ export default async function users(fastify: FastifyInstance) {
     return {
       id, name: u.fullName, avatar: u.avatarUrl ?? null, verified: u.verified, position: u.position, company: u.company, location: u.location,
       linkedin: u.linkedin, instagram: u.instagram, website: u.website, extraLinks: u.extraLinks, bio: u.bio, about: u.about,
-      photos: u.photos, experiences: u.experiences, connectionsCount: u.connectionsCount, thumbsCount: u.thumbsCount ?? 0,
+      photos: u.photos, experiences: u.experiences, education: u.education ?? [], connectionsCount: u.connectionsCount, thumbsCount: u.thumbsCount ?? 0,
       connection: state(id), alert: !!alert, mutualCount: m.count, mutualNames: m.names, mutualAvatars: m.avatars, online: online.has(id),
     };
   });

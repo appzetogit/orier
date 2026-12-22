@@ -7,7 +7,7 @@ import {
 import { modals } from '@mantine/modals';
 import {
   IconArrowLeft, IconBan, IconBell, IconBrandInstagram, IconBrandLinkedin, IconBriefcase, IconCheck, IconCrown, IconDots, IconEye, IconEyeOff, IconLink,
-  IconMapPin, IconMicrophone2, IconPencil, IconPhotoOff, IconRosetteDiscountCheck, IconTrash, IconUserCheck, IconUserPause, IconWorld,
+  IconMapPin, IconMicrophone2, IconPencil, IconPhotoOff, IconRosetteDiscountCheck, IconSchool, IconTrash, IconUserCheck, IconUserPause, IconWorld,
 } from '@tabler/icons-react';
 import { act, api, useApi } from '../data/api.ts';
 import { ONBOARDING_STEPS, REPORT_REASONS, STEP_LABEL, type ReportRef, type UserDetail as Detail } from '../data/model.ts';
@@ -196,6 +196,20 @@ export default function UserDetail() {
                       ))}
                     </Timeline>
                   ) : <Text size="sm" c="dimmed">No experience added</Text>}
+                </Card>
+                <Card>
+                  <Title order={5} mb="sm">Education</Title>
+                  {user.education.length ? (
+                    <Timeline bulletSize={26}>
+                      {user.education.map((x, i) => (
+                        <Timeline.Item key={x.id ?? i} bullet={<IconSchool size={14} />} title={x.school || '—'}>
+                          <Text size="sm">{[x.degree, x.field].filter(Boolean).join(' · ')}</Text>
+                          <Text size="xs" c="dimmed">{x.start || '—'} – {x.end || 'Present'}{x.location ? ` · ${x.location}` : ''}</Text>
+                          {x.description && <Text size="sm" mt={4}>{x.description}</Text>}
+                        </Timeline.Item>
+                      ))}
+                    </Timeline>
+                  ) : <Text size="sm" c="dimmed">No education added</Text>}
                 </Card>
                 {user.photos.length > 0 && (
                   <Card>

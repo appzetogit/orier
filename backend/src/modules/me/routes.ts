@@ -25,6 +25,17 @@ const Experience = z.object({
 }).refine(x => !x.start || !x.end || dmy(x.end) >= dmy(x.start), { message: 'End date can’t be before the start date', path: ['end'] });
 type Experience = z.infer<typeof Experience>;
 
+const Education = z.object({
+  id: z.string().max(40),
+  school: Text(100),
+  degree: Text(100),
+  field: Text(100),
+  start: DMY,
+  end: DMY, // may be in the future: expected graduation
+  location: Text(80),
+  description: Text(300),
+}).refine(x => !x.start || !x.end || dmy(x.end) >= dmy(x.start), { message: 'End year can’t be before the start year', path: ['end'] });
+
 const Patch = z
   .object({
     fullName: z.string().trim().min(2).max(60),
@@ -46,6 +57,7 @@ const Patch = z
     extraLinks: z.array(HttpUrl).max(5),
     photos: z.array(UploadUrl).max(6),
     experiences: z.array(Experience).max(20),
+    education: z.array(Education).max(10),
     /** Onboarding screen the user moved on to; only ever moves forward. */
     step: z.enum(['work', 'photo', 'terms']),
   })
@@ -61,7 +73,7 @@ const experienceYears = (xs: Experience[]) =>
   Math.min(50, Math.floor(xs.reduce((n, x) => (x.start ? n + Math.max(0, (x.end ? dmy(x.end) : Date.now()) - dmy(x.start)) : n), 0) / (365.25 * 864e5)));
 
 const ME = Object.fromEntries(
-  ('phone fullName gender dob position company location avatarUrl bio about website linkedin instagram extraLinks photos experiences ' +
+  ('phone fullName gender dob position company location avatarUrl bio about website linkedin instagram extraLinks photos experiences education ' +
     'verified superUser onboardingStep connectionsCount thumbsCount termsVersion privacyVersion consentAt createdAt').split(' ').map(k => [k, 1]),
 );
 
@@ -70,6 +82,7 @@ export async function meById(id: string) {
   if (!me) throw notFound();
   me.superUser = !!me.superUser; // accounts from before the role have no field
   me.thumbsCount ??= 0; // nor one from before thumbs up
+  me.education ??= []; // nor from before education
   return out(me);
 }
 

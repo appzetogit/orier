@@ -132,7 +132,7 @@ export default async function adminUsers(fastify: FastifyInstance) {
     const liveRoom = live && (await C.rooms.findOne({ _id: live.roomId }, { projection: { title: 1 } }));
     return {
       ...row(u), bio: u.bio, about: u.about, website: u.website, linkedin: u.linkedin, instagram: u.instagram, extraLinks: u.extraLinks,
-      photos: u.photos, experiences: u.experiences, consentAt: u.consentAt, termsVersion: u.termsVersion, privacyVersion: u.privacyVersion,
+      photos: u.photos, experiences: u.experiences, education: u.education ?? [], consentAt: u.consentAt, termsVersion: u.termsVersion, privacyVersion: u.privacyVersion,
       online: (await onlineIds([id])).has(id), hostedRooms: hosted, reportsAgainst: against, reportsFiled: filed, history,
       liveRoom: liveRoom ? { id: liveRoom._id, title: liveRoom.title, role: live.role } : null,
     };

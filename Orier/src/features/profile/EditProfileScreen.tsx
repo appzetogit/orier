@@ -21,7 +21,12 @@ import { lightColors } from '@theme/colors';
 import { useStyles, useThemeColors } from '@theme/useStyles';
 import { ProfileStackParamList } from '@navigation/types';
 import { usePhotoPicker } from '@hooks/usePhotoPicker';
-import { useAuthStore, Experience, Profile } from '../auth/authStore';
+import {
+  useAuthStore,
+  Education,
+  Experience,
+  Profile,
+} from '../auth/authStore';
 import { dateToDob, dobToDate } from '../auth/dob';
 import { confirmDialog, showError } from '@components/DialogHost';
 import { api, type MePatch } from '@services/api';
@@ -33,12 +38,24 @@ type Props = NativeStackScreenProps<ProfileStackParamList, 'EditProfile'>;
 
 const LONG_MAX = 3000;
 const DESC_MAX = 500;
+const EDU_DESC_MAX = 300;
 const MAX_PHOTOS = 6;
+const MAX_EDUCATION = 10; // backend caps it
 
 const newExperience = (): Experience => ({
   id: String(Date.now()),
   title: '',
   company: '',
+  start: '',
+  end: '',
+  location: '',
+  description: '',
+});
+const newEducation = (): Education => ({
+  id: String(Date.now()),
+  school: '',
+  degree: '',
+  field: '',
   start: '',
   end: '',
   location: '',
@@ -59,6 +76,7 @@ type Draft = Pick<
   | 'about'
   | 'photos'
   | 'experiences'
+  | 'education'
   | 'avatarUri'
 >;
 
@@ -76,6 +94,12 @@ const toPatch = (d: Draft, k: Key): MePatch => {
     return {
       experiences: d.experiences.filter(
         x => x.title.trim() || x.company.trim(),
+      ),
+    };
+  if (k === 'education')
+    return {
+      education: d.education.filter(
+        x => x.school.trim() || x.degree.trim() || x.field.trim(),
       ),
     };
   return { [k]: d[k] };
@@ -195,6 +219,7 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     experiences: store.experiences.length
       ? store.experiences
       : [newExperience()],
+    education: store.education.length ? store.education : [newEducation()],
     avatarUri: store.avatarUri,
   }));
   const text = (k: TextKey) => ({
@@ -282,6 +307,21 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     if (ok)
       set(s => ({ experiences: s.experiences.filter(e => e.id !== x.id) }));
   };
+  const setEdu = (id: string, patch: Partial<Education>) =>
+    set(s => ({
+      education: s.education.map(x => (x.id === id ? { ...x, ...patch } : x)),
+    }));
+  const removeEdu = async (x: Education) => {
+    const ok =
+      !(x.school.trim() || x.degree.trim() || x.field.trim()) ||
+      (await confirmDialog({
+        title: 'Remove this education?',
+        message: 'It will be removed from your profile.',
+        confirmLabel: 'Remove',
+        destructive: true,
+      }));
+    if (ok) set(s => ({ education: s.education.filter(e => e.id !== x.id) }));
+  };
   const removeAvatar = async () => {
     const ok = await confirmDialog({
       title: 'Remove your photo?',
@@ -292,9 +332,12 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
     if (ok) set({ avatarUri: null });
   };
 
+  /** `endAhead`: the end may be in the future (an expected graduation). */
   const pickDate = (
-    x: { id: string; start: string; end: string },
+    x: { start: string; end: string },
     key: 'start' | 'end',
+    save: (dmy: string) => void,
+    endAhead = false,
   ) => {
     // ponytail: Android dialog only, matches PersonalDetails; add iOS inline picker when iOS ships
     if (Platform.OS !== 'android') return;
@@ -303,9 +346,13 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
       // End can't be before start, start can't be after end
       minimumDate: key === 'end' ? dobToDate(x.start) ?? undefined : undefined,
       mode: 'date',
-      maximumDate: (key === 'start' && dobToDate(x.end)) || new Date(),
-      onChange: (e, date) =>
-        e.type === 'set' && date && setExp(x.id, { [key]: dateToDob(date) }),
+      maximumDate:
+        key === 'start'
+          ? dobToDate(x.end) || new Date()
+          : endAhead
+          ? undefined
+          : new Date(),
+      onChange: (e, date) => e.type === 'set' && date && save(dateToDob(date)),
     });
   };
 
@@ -610,7 +657,9 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                   <DateField
                     value={x.start}
                     placeholder="DD/MM/YYYY"
-                    onPress={() => pickDate(x, 'start')}
+                    onPress={() =>
+                      pickDate(x, 'start', start => setExp(x.id, { start }))
+                    }
                   />
                 </View>
                 <View style={styles.flex}>
@@ -618,7 +667,9 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
                   <DateField
                     value={x.end}
                     placeholder="Present"
-                    onPress={() => pickDate(x, 'end')}
+                    onPress={() =>
+                      pickDate(x, 'end', end => setExp(x.id, { end }))
+                    }
                   />
                 </View>
               </View>
@@ -649,6 +700,104 @@ export const EditProfileScreen: React.FC<Props> = ({ navigation }) => {
               set({ experiences: [...d.experiences, newExperience()] })
             }
           />
+
+          <Label icon="school-outline" text="Education" />
+          {d.education.map(x => (
+            <View key={x.id} style={styles.expCard}>
+              {d.education.length > 1 && (
+                <Pressable
+                  style={styles.expRemove}
+                  onPress={() => removeEdu(x)}
+                  hitSlop={8}
+                  accessibilityLabel="Remove education"
+                >
+                  <Icon name="close" size={16} color={colors.textMuted} />
+                </Pressable>
+              )}
+              <MiniLabel
+                icon="office-building-outline"
+                text="College or University"
+              />
+              <Field
+                small
+                value={x.school}
+                onChangeText={t => setEdu(x.id, { school: t })}
+                maxLength={100}
+                placeholder="California College of the Arts"
+              />
+              <View style={styles.row}>
+                <View style={styles.flex}>
+                  <MiniLabel icon="school-outline" text="Degree" />
+                  <Field
+                    small
+                    value={x.degree}
+                    onChangeText={t => setEdu(x.id, { degree: t })}
+                    maxLength={100}
+                    placeholder="BFA"
+                  />
+                </View>
+                <View style={styles.flex}>
+                  <MiniLabel icon="book-open-outline" text="Field of study" />
+                  <Field
+                    small
+                    value={x.field}
+                    onChangeText={t => setEdu(x.id, { field: t })}
+                    maxLength={100}
+                    placeholder="Interaction Design"
+                  />
+                </View>
+              </View>
+              <View style={styles.row}>
+                <View style={styles.flex}>
+                  <MiniLabel icon="calendar-blank-outline" text="Start year" />
+                  <DateField
+                    value={x.start}
+                    placeholder="DD/MM/YYYY"
+                    onPress={() =>
+                      pickDate(x, 'start', start => setEdu(x.id, { start }))
+                    }
+                  />
+                </View>
+                <View style={styles.flex}>
+                  <MiniLabel icon="calendar-blank-outline" text="End year" />
+                  <DateField
+                    value={x.end}
+                    placeholder="DD/MM/YYYY"
+                    onPress={() =>
+                      pickDate(x, 'end', end => setEdu(x.id, { end }), true)
+                    }
+                  />
+                </View>
+              </View>
+              <MiniLabel icon="map-marker-outline" text="Location" />
+              <Field
+                small
+                value={x.location}
+                onChangeText={t => setEdu(x.id, { location: t })}
+                maxLength={80}
+                placeholder="San Francisco, CA"
+              />
+              <MiniLabel icon="text-box-outline" text="Description (Optional)" />
+              <Field
+                small
+                multiline
+                value={x.description}
+                onChangeText={t => setEdu(x.id, { description: t })}
+                placeholder="Activities, projects, achievements"
+                maxLength={EDU_DESC_MAX}
+                counter
+              />
+            </View>
+          ))}
+          <FieldError text={errors.education} />
+          {d.education.length < MAX_EDUCATION && (
+            <AddRow
+              text="Add more Education."
+              onPress={() =>
+                set({ education: [...d.education, newEducation()] })
+              }
+            />
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
       {picker.sheet}
