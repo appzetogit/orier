@@ -35,7 +35,7 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.clubhouse"
+    namespace "com.orier.user"
     defaultConfig {
         // Must match the package registered in Firebase (google-services.json)
         applicationId "com.orier.user"

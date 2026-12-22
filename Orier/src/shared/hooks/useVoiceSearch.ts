@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { infoDialog, permissionDialog } from '@components/DialogHost';
 
-// Native Android SpeechRecognizer wrapper: android/app/src/main/java/com/clubhouse/VoiceModule.kt
+// Native Android SpeechRecognizer wrapper: android/app/src/main/java/com/orier/user/VoiceModule.kt
 const Voice:
   | { startListening: () => void; stopListening: () => void }
   | undefined = NativeModules.VoiceModule;

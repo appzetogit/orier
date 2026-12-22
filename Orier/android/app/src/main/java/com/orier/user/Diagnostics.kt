@@ -1,4 +1,4 @@
-package com.clubhouse
+package com.orier.user
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo

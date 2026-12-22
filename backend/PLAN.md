@@ -8,7 +8,7 @@ Goal: one backend that serves all three, works for **10 lakh (1M) registered use
 ## 1. What exists today (analysis)
 
 ### 1.1 User app (React Native, `Orier/src`)
-Clubhouse-style live audio rooms for professionals. Everything is local/mock; every network point is marked `TODO(backend-integration)`.
+Live audio rooms for professionals. Everything is local/mock; every network point is marked `TODO(backend-integration)`.
 
 | Area | Screens | What it does now | Mock source |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Clubhouse-style live audio rooms for professionals. Everything is local/mock; ev
 | Legal | LegalScreen | Terms + Privacy | bundled `legalContent.ts` |
 
 **Bugs / debt found in the app**
-- `apiClient` base URL is `https://api.clubhouse.com/v1`; MMKV id `clubhouse-storage` with a hardcoded encryption key in the bundle.
+- `apiClient` base URL was a placeholder; MMKV now uses a per-install key from the Android Keystore.
 - `locationStore`, `orderTrackingStore`, `vegStore` are dead code from another app (nothing imports them) → delete.
 - Room id is derived from the title (`roomIdFor`) → two rooms with the same title share mute/report state.
 - `chatStore.ensure()` matches conversations by **name** → two people with the same name share one chat.

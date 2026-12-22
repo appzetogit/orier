@@ -1,4 +1,4 @@
-package com.clubhouse
+package com.orier.user
 
 import android.Manifest
 import android.content.Intent

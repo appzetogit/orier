@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-               BuildableName = "Clubhouse.app"
-               BlueprintName = "Clubhouse"
-               ReferencedContainer = "container:Clubhouse.xcodeproj">
+               BuildableName = "Orier.app"
+               BlueprintName = "Orier"
+               ReferencedContainer = "container:Orier.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +33,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "ClubhouseTests.xctest"
-               BlueprintName = "ClubhouseTests"
-               ReferencedContainer = "container:Clubhouse.xcodeproj">
+               BuildableName = "OrierTests.xctest"
+               BlueprintName = "OrierTests"
+               ReferencedContainer = "container:Orier.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -55,9 +55,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "Clubhouse.app"
-            BlueprintName = "Clubhouse"
-            ReferencedContainer = "container:Clubhouse.xcodeproj">
+            BuildableName = "Orier.app"
+            BlueprintName = "Orier"
+            ReferencedContainer = "container:Orier.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,9 +72,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "Clubhouse.app"
-            BlueprintName = "Clubhouse"
-            ReferencedContainer = "container:Clubhouse.xcodeproj">
+            BuildableName = "Orier.app"
+            BlueprintName = "Orier"
+            ReferencedContainer = "container:Orier.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

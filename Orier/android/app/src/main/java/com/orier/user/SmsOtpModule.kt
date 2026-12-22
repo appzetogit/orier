@@ -1,4 +1,4 @@
-package com.clubhouse
+package com.orier.user
 
 import android.app.Activity
 import android.content.BroadcastReceiver

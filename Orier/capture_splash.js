@@ -2,8 +2,8 @@ const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 
 execSync('adb -s 10BE330XRA00058 logcat -c');
-execSync('adb -s 10BE330XRA00058 shell am force-stop com.clubhouse');
-execSync('adb -s 10BE330XRA00058 shell am start -n com.clubhouse/.MainActivity');
+execSync('adb -s 10BE330XRA00058 shell am force-stop com.orier.user');
+execSync('adb -s 10BE330XRA00058 shell am start -n com.orier.user/com.orier.user.MainActivity');
 
 const proc = spawn('adb', ['-s', '10BE330XRA00058', 'logcat', '-s', 'ReactNativeJS']);
 proc.stdout.on('data', (d) => {

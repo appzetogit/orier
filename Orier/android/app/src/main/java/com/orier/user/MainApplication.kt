@@ -1,4 +1,4 @@
-package com.clubhouse
+package com.orier.user
 
 import android.app.Application
 import android.app.NotificationChannel
@@ -34,6 +34,8 @@ class MainApplication : Application(), ReactApplication {
           add(DiagnosticsPackage())
           // Fills the OTP boxes from the incoming SMS
           add(SmsOtpPackage())
+          // Per-install key for the encrypted app storage
+          add(StorageKeyPackage())
         },
     )
   }

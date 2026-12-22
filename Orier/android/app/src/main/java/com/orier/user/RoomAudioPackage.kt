@@ -1,4 +1,4 @@
-package com.clubhouse
+package com.orier.user
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

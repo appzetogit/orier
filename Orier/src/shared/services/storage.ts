@@ -1,13 +1,16 @@
+import { NativeModules } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 
-// Single shared MMKV instance for every persisted store in the app.
-// The encryption key protects the file from casual reads on rooted devices.
-// ponytail: constant key is fine while MMKV only caches the profile (tokens live in the Keychain);
-// move the key into the Keychain if a secret is ever stored here.
-export const appStorage = createMMKV({
-  id: 'clubhouse-storage',
-  encryptionKey: 'clubhouse-9f4c1a7e-local-key',
-});
+// Single shared MMKV instance for every persisted store in the app (profile cache, theme, settings flags).
+// Its key is random per install and kept by the Android Keystore (StorageKeyModule.kt), so it is not in the APK.
+// No secrets here either way: the session token lives in the Keychain (apiClient.ts).
+// ponytail: iOS has no such native key yet, so there the file is not encrypted (iOS Data Protection still encrypts it
+// at rest); give it a Keychain-backed key before iOS ships.
+const key: string | undefined = NativeModules.StorageKey?.getConstants().key;
+
+export const appStorage = createMMKV(
+  key ? { id: 'orier-storage', encryptionKey: key, encryptionType: 'AES-256' } : { id: 'orier-storage' },
+);
 
 // Adapter so Zustand's persist middleware can talk to MMKV
 export const zustandStorage = {
