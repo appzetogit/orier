@@ -8,7 +8,7 @@ const ROOM = { title: 'Scaling a D2C brand in Tier 2', description: 'War stories
 
 describe('rooms', () => {
   test('host flow: create, audience joins, stage invite, chat, end', async () => {
-    const [host, guest, other] = await Promise.all([member('Host Hema'), member('Guest Gopal'), member()]);
+    const [host, guest, other, outsider] = await Promise.all([member('Host Hema'), member('Guest Gopal'), member(), member()]);
 
     const created = await api(host.token, 'POST', '/rooms', ROOM);
     expect(created.statusCode).toBe(200);
@@ -37,6 +37,7 @@ describe('rooms', () => {
     expect((await api(host.token, 'PUT', `/rooms/${room.id}/messages/${msg.id}/like`)).json()).toEqual({ likes: 1, liked: true });
     expect((await api(host.token, 'PUT', `/rooms/${room.id}/messages/${msg.id}/like`)).json().likes).toBe(1); // idempotent
     expect((await api(guest.token, 'GET', `/rooms/${room.id}/messages`)).json().items[0]).toMatchObject({ id: msg.id, likes: 1 });
+    expect((await api(outsider.token, 'GET', `/rooms/${room.id}/messages`)).statusCode).toBe(403); // not in the room
 
     // any http(s) link, normalised; nothing else
     const wa = await api(host.token, 'PATCH', `/rooms/${room.id}`, { whatsappLink: 'chat.whatsapp.com/AbCdEfGhIjK123' });
@@ -132,6 +133,17 @@ describe('rooms', () => {
     expect(await told()).not.toContain(h.id);
     expect(await told()).not.toContain(blocked.id);
     await expect.poll(() => pushOutbox.find(p => p.data?.entityId === r.id)).toMatchObject({ title: 'Alert Host is live on Orier', data: { kind: 'room_live' } });
+  });
+
+  test('a host’s rooms reach every member at most once in 3 hours; people with alerts on hear about each one', async () => {
+    const [h, fan, anyone] = await Promise.all([member(), member(), member()]);
+    await api(fan.token, 'PUT', `/users/${h.id}/alert`);
+    const told = (id: string) => C.notifications.distinct('userId', { kind: 'room_live', entityId: id });
+    const first = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
+    await expect.poll(() => told(first.id)).toContain(anyone.id);
+    await api(h.token, 'POST', `/rooms/${first.id}/end`);
+    const second = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
+    await expect.poll(() => told(second.id)).toEqual([fan.id]);
   });
 
   test('thumbs up: one per person, shown in the room, kept on the profile', async () => {

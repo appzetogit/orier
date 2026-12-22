@@ -94,6 +94,12 @@ async function nearbyAndNew(me: string, n: number) {
   return { near, fresh };
 }
 
+/**
+ * Pages of people (the list and search together), per hour. Far more than anyone scrolls, but a script copying the whole
+ * member list with one account now crawls. ponytail: per account; several fake accounts still add up (each needs an OTP)
+ */
+const browseLimit = (me: string) => limit(`browse:${me}`, 300, 3600, 'You’ve looked through a lot of people, try again in a while');
+
 export default async function users(fastify: FastifyInstance) {
   const app = typed(fastify);
   app.addHook('onRequest', requireMember);
@@ -117,6 +123,7 @@ export default async function users(fastify: FastifyInstance) {
   // Everyone on Orier, newest first: people I'm not connected with, then my connections (their cursors start with "c:")
   app.get('/people', { schema: { querystring: z.object({ cursor: z.string().regex(/^(c:)?[0-9a-f-]{36}$/).optional() }) } }, async req => {
     const me = req.user.id;
+    await browseLimit(me);
     const size = 20;
     const { cursor } = req.query;
     const inMine = !!cursor?.startsWith('c:');
@@ -163,6 +170,7 @@ export default async function users(fastify: FastifyInstance) {
     async req => {
       const { q, location, experience, gender, cursor } = req.query;
       await limit(`search:${req.user.id}`, 60, 60, 'Searching too fast, slow down');
+      await browseLimit(req.user.id);
       const me = req.user.id;
       const rows = await C.users
         .find(
@@ -186,6 +194,7 @@ export default async function users(fastify: FastifyInstance) {
   app.get('/users/:id', { schema: { params: IdParam } }, async req => {
     const me = req.user.id;
     const id = req.params.id;
+    await limit(`profile:${me}`, 300, 3600, 'You’ve opened a lot of profiles, try again in a while');
     const u = await C.users.findOne({ _id: id, status: 'active', onboardingStep: 'done' });
     if (!u || (await isBlocked(me, id))) throw notFound('This profile isn’t available');
     const [state, mutual, alert, online] = await Promise.all([

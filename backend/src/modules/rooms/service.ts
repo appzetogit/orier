@@ -7,7 +7,7 @@ import { closeAudio, joinToken, livekitUrl, removeFromAudio, setCanPublish } fro
 import { leaveRoomChannel, roomsChanged, toAdmins, toRoom } from '../../lib/realtime.ts';
 import type { AuthUser } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
-import { notifyAll } from '../notifications/service.ts';
+import { notify, notifyAll } from '../notifications/service.ts';
 import { redis } from '../../lib/redis.ts';
 
 type Role = 'host' | 'speaker' | 'listener';
@@ -269,12 +269,15 @@ export async function createRoom(host: Pick<AuthUser, 'id' | 'fullName'>, o: { t
   toAdmins('room.started', room);
   roomsChanged();
   await activity('room.start', `${host.fullName} started “${o.title}”`, `/admin/rooms/${id}`);
-  // Every member hears about it. An event announces itself once its room is linked (startDueEvents)
-  if (!o.eventId)
-    notifyAll(
-      'room_live',
-      { actorId: host.id, entityId: id, data: { title: o.title }, push: { title: `${host.fullName} is live on Orier`, body: o.title } },
-      [host.id, ...(await blockedWith(host.id))],
-    ).catch(err => console.error('[room_live]', err));
+  // Every member hears about a host's room, but at most once every 3 hours: one account can't flood everyone's phone
+  // with titles it chose (5 rooms an hour). People who turned on alerts for this host hear about each one.
+  // An event announces itself once its room is linked (startDueEvents)
+  if (!o.eventId) {
+    const note = { actorId: host.id, entityId: id, data: { title: o.title }, push: { title: `${host.fullName} is live on Orier`, body: o.title } };
+    const skip = [host.id, ...(await blockedWith(host.id))];
+    const everyone = (await redis.set(`roomlive:${host.id}`, '1', 'EX', 3 * 3600, 'NX')) === 'OK';
+    const fans = everyone ? [] : (await C.liveAlerts.distinct('userId', { targetId: host.id })).filter(u => !skip.includes(u));
+    (everyone ? notifyAll('room_live', note, skip) : notify(fans, 'room_live', note)).catch(err => console.error('[room_live]', err));
+  }
   return room;
 }

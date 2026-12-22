@@ -215,6 +215,8 @@ export default async function rooms(fastify: FastifyInstance) {
 
   // --- chat --------------------------------------------------------------------------------------
   app.get('/rooms/:id/messages', { schema: { params: IdParam, querystring: z.object({ cursor: z.uuid().optional() }) } }, async req => {
+    // Like posting: only people in the room (not someone it removed, nor anyone after it ended)
+    if (!(await roleIn(req.params.id, req.user.id))) throw forbidden('Join the room to see its chat');
     const { cursor } = req.query;
     const rows = (await C.roomMessages
       .find({ roomId: req.params.id, deletedAt: null, ...(cursor ? { _id: { $lt: cursor } } : {}) }, { sort: { _id: -1 }, limit: 51 })
