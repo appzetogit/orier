@@ -94,6 +94,9 @@ export const ProfileView: React.FC<Props> = ({
   const colors = useThemeColors();
   const open = (url: string) =>
     url && Linking.openURL(url.startsWith('http') ? url : `https://${url}`);
+  // The server sends at most two names
+  const names = p.mutualNames ?? [];
+  const rest = (p.mutualCount ?? 0) - names.length;
 
   return (
     <ScrollView
@@ -217,11 +220,16 @@ export const ProfileView: React.FC<Props> = ({
             ))}
           </View>
           <View>
-            <Text style={styles.mutualCount}>{p.mutualCount} mutuals</Text>
-            <Text style={styles.mutualNames}>
-              Including {p.mutualNames?.join(', ')} and{' '}
-              {Math.max(0, p.mutualCount - (p.mutualNames?.length ?? 0))} others
+            <Text style={styles.mutualCount}>
+              {p.mutualCount} {p.mutualCount === 1 ? 'mutual' : 'mutuals'}
             </Text>
+            {!!names.length && (
+              <Text style={styles.mutualNames}>
+                {rest > 0
+                  ? `Including ${names.join(', ')} and ${rest} other${rest > 1 ? 's' : ''}`
+                  : names.join(' and ')}
+              </Text>
+            )}
           </View>
         </View>
       )}
