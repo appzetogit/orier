@@ -3,7 +3,7 @@ import { C, out, uuid7 } from '../../lib/db.ts';
 import { AppError, badRequest, forbidden, notFound } from '../../lib/errors.ts';
 import { getSettings } from '../../lib/settings.ts';
 import { blockedWith, cards, CARD, toCard, today } from '../../lib/util.ts';
-import { closeAudio, joinToken, livekitUrl, setCanPublish } from '../../lib/livekit.ts';
+import { closeAudio, joinToken, livekitUrl, removeFromAudio, setCanPublish } from '../../lib/livekit.ts';
 import { leaveRoomChannel, roomsChanged, toAdmins, toRoom } from '../../lib/realtime.ts';
 import type { AuthUser } from '../../lib/auth.ts';
 import { activity } from '../admin/log.ts';
@@ -148,6 +148,8 @@ export async function leaveRoom(roomId: string, userId: string, why: 'left' | 'd
     { projection: { role: 1 } },
   );
   if (!p) return false;
+  // Out of the room = out of its audio: after a kick, a ban or a delete, a modified app can't stay on and keep talking
+  if (why === 'left') await removeFromAudio(roomId, userId);
   // One $set stage reads the old values: the room is empty from now if this was the last person
   const r = await C.rooms.findOneAndUpdate(
     { _id: roomId },

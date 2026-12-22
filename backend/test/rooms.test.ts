@@ -109,6 +109,20 @@ describe('rooms', () => {
     expect((await api(u.token, 'POST', `/rooms/${r.id}/reports`, { reason: 'scam' })).statusCode).toBe(409);
   });
 
+  test('auto-suspend counts people, not reports: one person reporting five rooms is not enough', async () => {
+    const [h, ...people] = await Promise.all([member(), member(), member(), member(), member(), member()]);
+    const rooms: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = (await api(h.token, 'POST', '/rooms', ROOM)).json().room;
+      await api(h.token, 'POST', `/rooms/${r.id}/end`);
+      rooms.push(r.id);
+    }
+    for (const id of rooms) expect((await api(people[0]!.token, 'POST', `/rooms/${id}/reports`, { reason: 'spam' })).statusCode).toBe(201);
+    expect((await C.users.findOne({ _id: h.id }))?.status).toBe('active');
+    for (const p of people.slice(1)) await api(p.token, 'POST', `/rooms/${rooms[0]}/reports`, { reason: 'spam' });
+    expect((await C.users.findOne({ _id: h.id }))?.status).toBe('suspended'); // five different people (the default)
+  });
+
   test('a new room notifies every member except its host and people they blocked', async () => {
     const [h, anyone, blocked] = await Promise.all([member('Alert Host'), member(), member()]);
     await api(h.token, 'PUT', `/users/${blocked.id}/block`);

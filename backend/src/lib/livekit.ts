@@ -10,7 +10,9 @@ export const livekitUrl = url ?? null;
 /** Join token; only stage members (host/speaker) may publish audio. Null when LiveKit isn't configured. */
 export async function joinToken(roomId: string, userId: string, name: string, canPublish: boolean) {
   if (!on) return null;
-  const at = new AccessToken(key, secret, { identity: userId, name, ttl: '6h' });
+  // Only needs to last until the app connects: LiveKit hands connected apps fresh tokens itself. A kicked or banned user's
+  // copy goes stale soon (the webhook takes them off the audio anyway)
+  const at = new AccessToken(key, secret, { identity: userId, name, ttl: '30m' });
   at.addGrant({ room: roomId, roomJoin: true, canPublish, canSubscribe: true, canPublishData: false });
   return at.toJwt();
 }

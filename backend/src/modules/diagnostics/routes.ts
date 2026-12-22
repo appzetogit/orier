@@ -45,6 +45,8 @@ export default async function diagnostics(fastify: FastifyInstance) {
   app.post('/diagnostics', { schema: { body: Report } }, async (req, reply) => {
     const { installId, device, issues } = req.body;
     await limit(`diag:${installId}`, 30, 3600, 'Too many reports from this device');
+    // installId is the caller's own pick: without a per-IP cap too, one machine could fill the database with fake reports
+    await limit(`diagip:${req.ip}`, 300, 3600, 'Too many reports');
     const userId = (await verifyAccess(req.headers.authorization?.match(/^Bearer (.+)$/)?.[1]))?.userId;
     const now = new Date();
     await C.devices.updateOne(

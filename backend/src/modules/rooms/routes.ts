@@ -187,8 +187,7 @@ export default async function rooms(fastify: FastifyInstance) {
     const r = await C.rooms.findOne({ _id: id }, { projection: { hostId: 1, ownerId: 1 } });
     if ([r?.hostId, r?.ownerId, req.user.id].includes(userId)) throw forbidden('The room creator can’t be removed');
     await C.participants.updateOne({ _id: memberId(id, userId) }, { $set: { kicked: true } });
-    await leaveRoom(id, userId);
-    await removeFromAudio(id, userId);
+    await leaveRoom(id, userId); // takes them off the audio too
     toUser(userId, 'room.kicked', { roomId: id });
     return reply.code(204).send();
   });
@@ -286,10 +285,11 @@ export default async function rooms(fastify: FastifyInstance) {
       toAdmins('report.created', { ...out(report), roomTitle: room.title });
       await activity('report', `“${room.title}” reported: ${req.body.reason}`, `/admin/reports?id=${report._id}`);
 
-      // Auto-suspend a host who piles up open reports (0 = off)
+      // Auto-suspend a host reported by that many different people (0 = off). People, not reports: one person reporting five
+      // of someone's rooms mustn't be able to suspend them
       const { autoSuspendReports } = await getSettings();
       if (autoSuspendReports > 0) {
-        const n = await C.reports.countDocuments({ targetId: room.hostId, status: 'open' });
+        const n = (await C.reports.distinct('reporterId', { targetId: room.hostId, status: 'open' })).length;
         if (n >= autoSuspendReports) {
           const host = await C.users.findOne({ _id: room.hostId }, { projection: { fullName: 1, status: 1 } });
           if (host?.status === 'active') {
@@ -320,10 +320,17 @@ export async function livekitWebhook(app: FastifyInstance) {
         setTimeout(() => {
           inAudio(roomId, who).then(back => back || leaveRoom(roomId, who, 'dropped')).catch(err => req.log.error(err));
         }, BACK_MS);
-      // Their token only allows speaking if they were on stage when they joined. A reconnect after being moved on stage, or a
-      // stage grant sent before their audio had connected, leaves them unable to speak: grant it again from the room's state
-      if (ev.event === 'participant_joined' && who && !ev.participant?.permission?.canPublish && ['host', 'speaker'].includes((await roleIn(roomId, who)) ?? ''))
-        await setCanPublish(roomId, who, true);
+      if (ev.event === 'participant_joined' && who) {
+        const role = await roleIn(roomId, who);
+        // In the audio but not in the room (kicked, banned, left, or the room ended), on a token they kept. An honest
+        // reconnect re-joins through the API within seconds (roomSession.ts): only someone still out after that is removed
+        if (!role)
+          setTimeout(() => {
+            roleIn(roomId, who).then(r => r || removeFromAudio(roomId, who)).catch(err => req.log.error(err));
+          }, BACK_MS);
+        // The mic follows their seat, not the token: it was minted when they joined, before any move on or off the stage
+        else if (!!ev.participant?.permission?.canPublish !== (role !== 'listener')) await setCanPublish(roomId, who, role !== 'listener');
+      }
       if (ev.event === 'room_finished') {
         // Everyone dropped out of the audio. Empty the room instead of ending it: the auto-end job closes it after the
         // admin's "auto-end empty rooms" grace, so a host whose network blipped can still come back to their room.
